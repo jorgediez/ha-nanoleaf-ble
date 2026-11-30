@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from bleak.exc import BleakError
+from bleak_retry_connector import BleakOutOfConnectionSlotsError
 import pytest
 
 from custom_components.nanoleaf_ble.const import (
@@ -116,17 +117,55 @@ async def test_cannot_connect_then_recover(
     hass: HomeAssistant, bluetooth: Bluetooth
 ) -> None:
     result = await _discover(hass, bluetooth)
-    bluetooth.connect_error = BleakError("no slots")
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_SETUP_CODE: "12345678", CONF_ADVANCED: {}}
-    )
-    assert result["errors"] == {"base": "cannot_connect"}
+    assert result["description_placeholders"]["error"] == ""
+
+    async def pair():
+        return await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_SETUP_CODE: "12345678", CONF_ADVANCED: {}}
+        )
+
+    bluetooth.connect_error = BleakError("refused")
+    shown = await pair()
+    assert shown["errors"] == {"base": "cannot_connect"}
+    assert shown["description_placeholders"]["error"] == "refused"
+    bluetooth.connect_error = TimeoutError()
+    shown = await pair()
+    assert shown["errors"] == {"base": "cannot_connect"}
+    assert shown["description_placeholders"]["error"] == "TimeoutError"
+    bluetooth.connect_error = BleakOutOfConnectionSlotsError("no slot")
+    assert (await pair())["errors"] == {"base": "no_connection_slot"}
     bluetooth.connect_error = None
     bluetooth.in_range = False
+    assert (await pair())["errors"] == {"base": "not_in_range"}
+    bluetooth.in_range = True
+    done = await pair()
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(done["result"].entry_id)
+
+
+@pytest.mark.parametrize(
+    ("failure", "statuses", "detail"),
+    [
+        # A GATT error other than the two the NL62 refuses a code with.
+        (BleakError("Unlikely Error"), {}, "Unlikely Error"),
+        # The strip pairs, then does not answer the read that checks it.
+        (None, {"di": 1}, "di failed with status 1"),
+    ],
+)
+async def test_connected_but_no_answer(
+    hass: HomeAssistant, bluetooth: Bluetooth, failure, statuses, detail
+) -> None:
+    result = await _discover(hass, bluetooth)
+    strip = FakeLegacyStrip(bluetooth.state, tokens=bluetooth.tokens)
+    strip.fail_next = failure
+    bluetooth.state.statuses.update(statuses)
+    bluetooth.queued = [strip]
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_SETUP_CODE: "12345678", CONF_ADVANCED: {}}
     )
-    assert result["errors"] == {"base": "cannot_connect"}
+    assert result["errors"] == {"base": "no_answer"}
+    assert detail in result["description_placeholders"]["error"]
 
 
 async def test_unverified_models_are_discovered(
@@ -322,7 +361,7 @@ async def test_reconfigure_out_of_range_uses_stored_details(
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_SETUP_CODE: "12345678", CONF_ADVANCED: {}}
     )
-    assert result["errors"] == {"base": "cannot_connect"}
+    assert result["errors"] == {"base": "not_in_range"}
 
 
 async def test_options(

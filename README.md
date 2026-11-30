@@ -369,12 +369,23 @@ actions:
   **Active**: the strip identifies itself only in its scan response (see
   [Installation](#installation)). Discovery also stops once the strip is set
   up.
-* **"Could not connect".** All connection slots of the nearest proxy may be in
-  use, or the strip is out of range. The strip sometimes refuses a connection
-  right after another one; the integration waits and retries on its own.
+* **"No Bluetooth adapter or proxy ... has a free connection slot".** Each strip
+  keeps one connection slot all the time, and an ESPHome proxy has three by
+  default. Add a proxy, or raise `connection_slots` in the proxy's YAML. Home
+  Assistant can also report this when the strip has just gone out of range.
+* **"No Bluetooth adapter or proxy ... hears the strip".** It is off or out of
+  range, or only a passive proxy, which cannot connect, hears it.
+* **"Could not connect".** No link opened; the message says why. While pairing,
+  wait a few seconds and try again: the strip sometimes refuses a connection
+  right after another one. Once set up, the integration retries on its own, and
+  this message covers the two cases above as well.
+* **"Connected to the strip, but it did not answer as expected".** Check that the
+  code is this light's own, then try again. If it keeps failing, report it with
+  the error the message shows.
 * **"The strip refused the setup code".** Check the code on the light's
-  label or box: 8 digits, or 11 on Matter lights. Some strips limit how many controllers they accept ("accepts no
-  more controllers"); only a factory reset frees those slots.
+  label or box: 8 digits, or 11 on Matter lights. Some strips limit how many
+  controllers they accept ("accepts no more controllers"); only a factory reset
+  frees those slots.
 * **A scene stored by the app shows as "Scene N".** The strip stores numbers,
   not names; the app keeps its names to itself.
 * **"The strip is full".** Remove a scene first, or play scenes from the library

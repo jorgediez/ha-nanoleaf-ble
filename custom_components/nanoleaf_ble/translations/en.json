@@ -67,7 +67,10 @@
       }
     },
     "error": {
-      "cannot_connect": "Could not connect to the strip. Check it is powered and in range of an adapter or proxy with a free connection slot, then try again.",
+      "cannot_connect": "Could not connect to the strip ({error}). Check that it is powered, in range and not connected to something else, then try again.",
+      "not_in_range": "No Bluetooth adapter or proxy that can connect hears the strip. Check that it is powered and in range, then try again.",
+      "no_connection_slot": "No Bluetooth adapter or proxy that reaches the strip has a free connection slot. Each strip keeps one, and an ESPHome proxy has three by default. Free a slot, add a proxy or check that the strip is still in range, then try again.",
+      "no_answer": "Connected to the strip, but it did not answer as expected ({error}). Check the setup code or token, then try again.",
       "invalid_auth": "The strip refused the setup code.",
       "invalid_token": "The strip refused the auth token.",
       "invalid_setup_code": "The setup code has 8 digits, or 11 on Matter lights.",
