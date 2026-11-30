@@ -20,7 +20,7 @@ from cryptography.exceptions import InvalidTag
 
 from .advertisement import AdvertisementInfo
 from .commands import Method, Status, u16
-from .const import NO_SCENE_ID, PROTECTED_SCENE_IDS
+from .const import NO_SCENE_ID, PROTECTED_SCENE_IDS, SETUP_CODE_LENGTHS
 from .exceptions import (
     NanoleafAuthError,
     NanoleafConnectionError,
@@ -254,10 +254,10 @@ class NanoleafDevice:
         await self._exchange(self._session.identify)
 
     async def pair(self, setup_code: str) -> Credentials:
-        """Pair with the 8-digit setup code and log in."""
+        """Pair with the 8-digit setup code (Matter: 11 digits) and log in."""
         code = "".join(ch for ch in setup_code if ch.isdigit())
-        if len(code) != 8:
-            raise ValueError("the setup code has 8 digits")
+        if len(code) not in SETUP_CODE_LENGTHS:
+            raise ValueError("the setup code has 8 digits, or 11 for Matter")
         if isinstance(self._session, V3Session):
             session = self._session
             token, client_id = await self._exchange(

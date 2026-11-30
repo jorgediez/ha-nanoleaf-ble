@@ -11,7 +11,7 @@
       },
       "pair": {
         "title": "Pair with {name}",
-        "description": "Enter the 8-digit setup code printed on the strip or its box (the code by the QR code, e.g. 123-45-678). Pairing does not disturb the Nanoleaf app.\n\nFirmware {firmware}. Firmware 5.0.0 and later is supported experimentally: on/off, brightness and colour only.",
+        "description": "Enter the setup code printed on the light or its box, by the QR code: 8 digits (e.g. 123-45-678), or the 11-digit Matter code (e.g. 1234-567-8901) on Matter lights. Pairing does not disturb the Nanoleaf app.\n\nFirmware {firmware}. Firmware 5.0.0 and later is supported experimentally: on/off, brightness and colour only.",
         "data": {
           "setup_code": "Setup code"
         },
@@ -70,7 +70,7 @@
       "cannot_connect": "Could not connect to the strip. Check it is powered and in range of an adapter or proxy with a free connection slot, then try again.",
       "invalid_auth": "The strip refused the setup code.",
       "invalid_token": "The strip refused the auth token.",
-      "invalid_setup_code": "The setup code has 8 digits.",
+      "invalid_setup_code": "The setup code has 8 digits, or 11 on Matter lights.",
       "code_required": "Enter the setup code, or an auth token under Advanced.",
       "invalid_token_format": "The auth token must be hexadecimal.",
       "client_id_required": "Firmware 5.0.0 and later needs the client ID that goes with the token.",

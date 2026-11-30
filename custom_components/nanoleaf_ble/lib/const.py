@@ -36,6 +36,11 @@ UNVERIFIED_MODELS: Final[dict[str, str]] = {
     "NL70": "Nanoleaf Essentials NL70",
 }
 
+#: Digits in a setup code: HomeKit Essentials have 8 (XXX-XX-XXX), Matter devices
+#: 11 (the Matter manual pairing code, XXXX-XXX-XXXX). The app sends whichever
+#: the device has, whole.
+SETUP_CODE_LENGTHS: Final = (8, 11)
+
 #: Matter Essentials. On LTPDUv3 these use the 512-bit SRP group.
 MATTER_ESSENTIALS_MODELS: Final = frozenset(
     {"NL67", "NL68", "NL53", "NL54", "NL65", "NL70", "SQUB01", "SQUB03"}

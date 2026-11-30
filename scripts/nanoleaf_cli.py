@@ -12,7 +12,7 @@ the same commands with scripts/esphome_proxy.py.
 
 Commands:
     identify                      blink (no pairing needed)
-    pair 12345678                 pair with the 8-digit setup code; stores the token
+    pair 12345678                 pair with the setup code (8 digits, Matter 11); stores the token
     on | off | state
     brightness 50                 0..100 %
     hs 240 100                    hue 0..360, saturation 0..100

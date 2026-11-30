@@ -19,10 +19,12 @@ from custom_components.nanoleaf_ble.lib import (
     parse_advertisement,
     parse_device_information,
 )
+from custom_components.nanoleaf_ble.lib.const import SRP_N_512
 
 from ..common import (
     EUI,
     LOCAL_NAME,
+    MATTER_SETUP_CODE,
     NL62_MANUFACTURER_DATA,
     SERIAL,
     SETUP_CODE,
@@ -75,6 +77,15 @@ async def test_wrong_setup_code_and_token():
         await device.login(Credentials(b"\x00" * 8))
     with pytest.raises(ValueError, match="8 digits"):
         await NanoleafDevice(FakeLegacyStrip(), NL62, name="x").pair("123")
+    with pytest.raises(ValueError, match="11 for Matter"):
+        await NanoleafDevice(FakeLegacyStrip(), NL62, name="x").pair("123456789")
+
+
+async def test_v2_devices_pair_with_the_matter_code():
+    """All 11 digits are sent, as the app does: not the passcode they encode."""
+    strip = FakeLegacyStrip(v2=True, setup_code=MATTER_SETUP_CODE)
+    device = NanoleafDevice(strip, NL68, name=LOCAL_NAME)
+    assert (await device.pair("3497-011-2332")).token in strip.tokens
 
 
 async def test_no_more_pairings():
@@ -241,6 +252,18 @@ async def test_v2_devices_skip_coap():
 @pytest.mark.parametrize(
     "version", [ltpdu_v3.SESSION_3_0, ltpdu_v3.SESSION_3_1, ltpdu_v3.SESSION_3_2]
 )
+async def test_v3_pairs_with_the_matter_code(version):
+    """All 11 digits are the SRP password, with the Matter 512-bit group."""
+    strip = FakeV3Strip(version=version, setup_code=MATTER_SETUP_CODE, prime=SRP_N_512)
+    device = NanoleafDevice(strip, NL68_V3, name=LOCAL_NAME)
+    credentials = await device.pair("3497-011-2332")
+    assert credentials.token in strip.tokens
+    assert credentials.client_id == 0x0042
+
+
+@pytest.mark.parametrize(
+    "version", [ltpdu_v3.SESSION_3_0, ltpdu_v3.SESSION_3_1, ltpdu_v3.SESSION_3_2]
+)
 async def test_v3_pair_login_and_control(version):
     strip = FakeV3Strip(version=version)
     device = NanoleafDevice(strip, NL55_V3, name=LOCAL_NAME)
@@ -266,8 +289,6 @@ async def test_v3_pair_login_and_control(version):
 
 
 async def test_v3_matter_uses_the_small_group():
-    from custom_components.nanoleaf_ble.lib.const import SRP_N_512
-
     strip = FakeV3Strip(prime=SRP_N_512)
     device = NanoleafDevice(strip, NL68_V3, name=LOCAL_NAME)
     await device.login(Credentials(TOKEN, 0x0042))
