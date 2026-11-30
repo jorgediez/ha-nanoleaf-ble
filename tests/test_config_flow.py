@@ -84,7 +84,10 @@ async def test_existing_token(hass: HomeAssistant, bluetooth: Bluetooth) -> None
     [
         ({CONF_ADVANCED: {}}, "code_required"),
         ({CONF_SETUP_CODE: "1234", CONF_ADVANCED: {}}, "invalid_setup_code"),
+        ({CONF_SETUP_CODE: "123456789", CONF_ADVANCED: {}}, "invalid_setup_code"),
         ({CONF_SETUP_CODE: "87654321", CONF_ADVANCED: {}}, "invalid_auth"),
+        # A Matter code is sent on, and refused by a strip that is not Matter.
+        ({CONF_SETUP_CODE: "3497-011-2332", CONF_ADVANCED: {}}, "invalid_auth"),
         ({CONF_ADVANCED: {CONF_TOKEN: "xyz"}}, "invalid_token_format"),
         ({CONF_ADVANCED: {CONF_TOKEN: "00"}}, "invalid_token"),
     ],

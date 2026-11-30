@@ -36,7 +36,7 @@ from Home Assistant without taking a slot — and no Thread border router.
 | Capability | How |
 |---|---|
 | Discovery | Bluetooth advertisement (company 0x080B): the strip shows up under *Discovered* |
-| Pairing | the 8-digit setup code on the strip, alongside the Nanoleaf app (no factory reset) |
+| Pairing | the setup code on the light (8 digits, or the 11-digit Matter code), alongside the Nanoleaf app (no factory reset) |
 | On/off, brightness, colour | `lb/0/oo`, `pb`, `hu` + `sa`; colour temperature where the model has it |
 | Scenes on the strip as effects | named like in the app, playable from Home Assistant |
 | A scene library in Home Assistant | your own scenes and community scenes, shared by all strips, previewed without using a slot |
@@ -138,9 +138,10 @@ Copy `custom_components/nanoleaf_ble/` into your Home Assistant
 ## Configuration
 
 Strips in range show up under *Settings → Devices & Services → Discovered*.
-Click **Add**, then enter the **8-digit setup code** printed on the strip or
-its box (the code next to the QR code; dashes are optional). Pairing does not
-disturb the Nanoleaf app or its pairing.
+Click **Add**, then enter the **setup code** printed on the light or its box,
+next to the QR code: **8 digits**, or the **11-digit Matter code** on Matter
+lights. Dashes are optional. Pairing does not disturb the Nanoleaf app or its
+pairing.
 
 [![Open your Home Assistant instance and start setting up the integration.][my-setup-badge]][my-setup-url]
 
@@ -371,8 +372,8 @@ actions:
 * **"Could not connect".** All connection slots of the nearest proxy may be in
   use, or the strip is out of range. The strip sometimes refuses a connection
   right after another one; the integration waits and retries on its own.
-* **"The strip refused the setup code".** Check the 8 digits on the strip's
-  label or box. Some strips limit how many controllers they accept ("accepts no
+* **"The strip refused the setup code".** Check the code on the light's
+  label or box: 8 digits, or 11 on Matter lights. Some strips limit how many controllers they accept ("accepts no
   more controllers"); only a factory reset frees those slots.
 * **A scene stored by the app shows as "Scene N".** The strip stores numbers,
   not names; the app keeps its names to itself.

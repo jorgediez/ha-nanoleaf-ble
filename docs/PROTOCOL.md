@@ -32,7 +32,7 @@ The app speaks two BLE protocol generations. It picks one from the firmware vers
 Both carry the same **LTPDU command language** (§4): endpoint strings such as `lb/0/oo` (on/off) with binary values.
 
 What you need in both cases:
-1. The device's **8-digit setup code**. This is the HomeKit-style code on the label or in the QR code (`XXX-XX-XXX`); drop the dashes. Pairing with it returns an **auth token**, which you store and use on every later connection.
+1. The device's **setup code**: on HomeKit Essentials, the **8-digit** HomeKit-style code on the label or in the QR code (`XXX-XX-XXX`); on v2 devices (Matter Essentials, 1D, Sense+), the **11-digit** Matter manual pairing code (`XXXX-XXX-XXXX`). The app sends all 11 digits as they are (`MatterPayload.code11`, `LightTalkPairSetup`), not the passcode they encode; not tested on hardware yet. Drop the dashes. Pairing with it returns an **auth token**, which you store and use on every later connection.
 2. **v3 only:** the **BLE advertised local name**, which is the SRP username, and the `client_id` the device assigns while you pair.
 
 ---
@@ -132,7 +132,7 @@ To make the light blink without pairing, send `Request(uri=Identify(4), method=P
   * N₅₁₂ = `D66AAFE8E245F9AC245A199F62CE61AB8FA90A4D80C71CD2ADFD0B9DA163B29F2A34AFBDB3B1B5D0102559CE63D8B6E86B0AA59C14E79D4AA62D1748E4249DF3`
 * **Username I** = BLE advertised device name.
 * **Password P**:
-  * when pairing: the 8 setup-code **digits as byte values 0–9**, not ASCII. For example, `12345678` becomes `01 02 03 04 05 06 07 08`.
+  * when pairing: the setup code's **digits (8, or 11 for Matter) as byte values 0–9**, not ASCII. For example, `12345678` becomes `01 02 03 04 05 06 07 08`.
   * when reconnecting: the raw auth-token bytes.
 * `bytes(x)` = **minimal unsigned big-endian** encoding with no padding to the length of N. This also applies to g, which becomes the single byte `02`.
 
@@ -602,7 +602,7 @@ Everything here is based on the verified behaviour of NL62 (legacy firmware). It
 
 **Discovery and setup**
 * `manifest.json` Bluetooth matcher: `{"manufacturer_id": 2059, "connectable": true}`. Parse the advertisement (§1) for model, firmware and EUI. Use the EUI (`device_id`) as the unique ID, not the Bluetooth address: a factory reset changes the address and keeps the EUI (verified 2026-10-19 on the NL62).
-* Config flow: ask for the 8-digit setup code, then pair (§3.2), then store the **auth token** (and for v3 also `client_id`) in the config entry. `NanoleafDevice.pair()` in the library is the reference. Pairing doesn't disturb the phone app.
+* Config flow: ask for the setup code (8 digits, or 11 for Matter), then pair (§3.2), then store the **auth token** (and for v3 also `client_id`) in the config entry. `NanoleafDevice.pair()` in the library is the reference. Pairing doesn't disturb the phone app.
 * Use HA's Bluetooth stack: `bleak_retry_connector.establish_connection` with the `BLEDevice` from HA. The library's handshake code is transport-agnostic. Dependencies: `cryptography`; `bleak` comes with HA.
 * Device registry: model from the advertisement (sub-model for `NLM0`), plus hardware, firmware and serial from `di` (§13).
 

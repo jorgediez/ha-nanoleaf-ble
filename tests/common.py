@@ -30,6 +30,8 @@ from homeassistant.components.bluetooth import BluetoothServiceInfoBleak
 ADDRESS = "DF:31:88:26:BE:3A"
 LOCAL_NAME = "Secretlab MAGRGB 40G8"
 SETUP_CODE = "12345678"
+#: The form of a Matter manual pairing code.
+MATTER_SETUP_CODE = "34970112332"
 TOKEN = bytes.fromhex("0102030405060708")
 SERIAL = "N00000A0000"
 EUI = "aabbccfffe001122"

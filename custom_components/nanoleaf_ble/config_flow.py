@@ -1,8 +1,8 @@
 """Config flow for Nanoleaf Essentials (Bluetooth).
 
 Strips are found through Bluetooth discovery (or picked from those Home
-Assistant has heard), then paired with the 8-digit setup code printed on the
-strip. A collapsed section takes an existing auth token instead, for strips
+Assistant has heard), then paired with the setup code printed on the strip: 8
+digits, or the 11-digit Matter code. A collapsed section takes an existing auth token instead, for strips
 already paired elsewhere (for example with scripts/nanoleaf_cli.py).
 """
 
@@ -55,6 +55,7 @@ from .coordinator import (
 )
 from .lib import (
     NANOLEAF_COMPANY_ID,
+    SETUP_CODE_LENGTHS,
     AdvertisementInfo,
     Credentials,
     NanoleafAuthError,
@@ -64,8 +65,6 @@ from .lib import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-_SETUP_CODE_DIGITS = 8
 
 
 def _advertisement(
@@ -140,7 +139,7 @@ def _parse_input(
     )
     if not user_input.get(CONF_SETUP_CODE):
         return None, None, "code_required"
-    if len(code) != _SETUP_CODE_DIGITS:
+    if len(code) not in SETUP_CODE_LENGTHS:
         return None, None, "invalid_setup_code"
     return code, None, None
 
