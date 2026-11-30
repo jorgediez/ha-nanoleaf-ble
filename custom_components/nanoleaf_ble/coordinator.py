@@ -22,7 +22,11 @@ import time
 from typing import Any
 
 from bleak.exc import BleakError
-from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
+from bleak_retry_connector import (
+    BleakClientWithServiceCache,
+    BleakOutOfConnectionSlotsError,
+    establish_connection,
+)
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
@@ -145,6 +149,18 @@ def credentials_from_entry(data: dict[str, Any]) -> Credentials:
     return Credentials(bytes.fromhex(data[CONF_TOKEN]), data.get(CONF_CLIENT_ID))
 
 
+class NanoleafLinkError(NanoleafConnectionError):
+    """No link to the strip could be opened, so nothing was sent to it."""
+
+
+class NanoleafNotInRangeError(NanoleafLinkError):
+    """No adapter or proxy that can connect hears the strip."""
+
+
+class NanoleafNoSlotError(NanoleafLinkError):
+    """No adapter or proxy that reaches the strip has a free connection slot."""
+
+
 async def async_connect(
     hass: HomeAssistant,
     address: str,
@@ -152,12 +168,15 @@ async def async_connect(
     local_name: str,
     disconnected_callback: Callable[[BleakClientWithServiceCache], None] | None = None,
 ) -> tuple[BleakClientWithServiceCache, NanoleafDevice]:
-    """Connect through Home Assistant's Bluetooth stack, without logging in."""
+    """Connect through Home Assistant's Bluetooth stack, without logging in.
+
+    Raise NanoleafLinkError (or a subclass) when no link can be opened.
+    """
     ble_device = bluetooth.async_ble_device_from_address(
         hass, address, connectable=True
     )
     if ble_device is None:
-        raise NanoleafConnectionError("not in range of any Bluetooth adapter or proxy")
+        raise NanoleafNotInRangeError("not in range of any Bluetooth adapter or proxy")
     try:
         client = await establish_connection(
             BleakClientWithServiceCache,
@@ -169,8 +188,10 @@ async def async_connect(
                 or ble_device
             ),
         )
+    except BleakOutOfConnectionSlotsError as exc:
+        raise NanoleafNoSlotError(str(exc)) from exc
     except (BleakError, TimeoutError, OSError) as exc:
-        raise NanoleafConnectionError(str(exc) or type(exc).__name__) from exc
+        raise NanoleafLinkError(str(exc) or type(exc).__name__) from exc
     return client, NanoleafDevice(client, advertisement, name=local_name)
 
 

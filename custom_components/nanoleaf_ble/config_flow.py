@@ -49,6 +49,9 @@ from .const import (
 )
 from .coordinator import (
     NanoleafCoordinator,
+    NanoleafLinkError,
+    NanoleafNoSlotError,
+    NanoleafNotInRangeError,
     advertisement_from_entry,
     async_probe,
     unique_id_for,
@@ -149,7 +152,14 @@ def _error_key(exc: NanoleafError, with_token: bool) -> str:
         return "too_many_pairings"
     if isinstance(exc, NanoleafAuthError):
         return "invalid_token" if with_token else "invalid_auth"
-    return "cannot_connect"
+    if isinstance(exc, NanoleafNotInRangeError):
+        return "not_in_range"
+    if isinstance(exc, NanoleafNoSlotError):
+        return "no_connection_slot"
+    if isinstance(exc, NanoleafLinkError):
+        return "cannot_connect"
+    # The link opened, then the exchange over it failed.
+    return "no_answer"
 
 
 def _loaded_coordinator(entry: ConfigEntry) -> NanoleafCoordinator | None:
@@ -260,6 +270,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         assert self._advertisement is not None  # noqa: S101 - set by the steps before
         info, advertisement = self._service_info, self._advertisement
         errors: dict[str, str] = {}
+        detail = ""
         if user_input is not None:
             code, credentials, error = _parse_input(user_input, advertisement.ltpdu_v3)
             if error is None:
@@ -274,6 +285,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                 except NanoleafError as exc:
                     _LOGGER.debug("pairing with %s failed: %s", info.address, exc)
                     error = _error_key(exc, code is None)
+                    detail = str(exc)
             if error is None and credentials is not None:
                 return self.async_create_entry(
                     title=_title(advertisement, info),
@@ -297,6 +309,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={
                 "name": _title(advertisement, info),
                 "firmware": advertisement.firmware_version,
+                "error": detail,
             },
         )
 
@@ -318,6 +331,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_LOCAL_NAME, address
         )
         errors: dict[str, str] = {}
+        detail = ""
         if user_input is not None:
             code, credentials, error = _parse_input(user_input, advertisement.ltpdu_v3)
             if error is None:
@@ -332,6 +346,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                 except NanoleafError as exc:
                     _LOGGER.debug("pairing with %s failed: %s", address, exc)
                     error = _error_key(exc, code is None)
+                    detail = str(exc)
             if error is None and credentials is not None:
                 # The strip at the entry's address must still be the same one.
                 await self.async_set_unique_id(unique_id)
@@ -353,7 +368,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                 _pair_schema(), user_input or {}
             ),
             errors=errors,
-            description_placeholders={"name": entry.title},
+            description_placeholders={"name": entry.title, "error": detail},
         )
 
     async def async_step_reauth(
