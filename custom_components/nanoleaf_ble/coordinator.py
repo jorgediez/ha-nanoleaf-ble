@@ -8,7 +8,8 @@ and colour, the playing scene and the stored scene list. Commands update the
 state optimistically; the next poll confirms it.
 
 When the link drops, the coordinator waits a moment (an immediate reconnect is
-answered with GATT error 133) and reconnects on the next refresh.
+answered with GATT error 133) and reconnects on the next refresh. If the strip
+is not at its address any more, it is looked for by its device ID.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 
 from bleak.exc import BleakError
 from bleak_retry_connector import (
+    MAX_CONNECT_ATTEMPTS,
     BleakClientWithServiceCache,
     BleakOutOfConnectionSlotsError,
     establish_connection,
@@ -38,6 +40,7 @@ from homeassistant.exceptions import (
     HomeAssistantError,
     ServiceValidationError,
 )
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
@@ -80,6 +83,11 @@ from .library import LibraryScene, SceneStore
 from .scenes import TARGET_STRIP, StripScenes
 
 _LOGGER = logging.getLogger(__name__)
+
+#: How many addresses a strip is looked for at, each time it has to be reached.
+MAX_ADDRESSES = 2
+#: Connection attempts at an address the strip has not answered at before.
+UNPROVEN_CONNECT_ATTEMPTS = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +157,71 @@ def credentials_from_entry(data: dict[str, Any]) -> Credentials:
     return Credentials(bytes.fromhex(data[CONF_TOKEN]), data.get(CONF_CLIENT_ID))
 
 
+def parse_service_info(
+    info: bluetooth.BluetoothServiceInfoBleak,
+) -> AdvertisementInfo | None:
+    """Return what a strip's advertisement says, or None if it is not one."""
+    data = info.manufacturer_data.get(NANOLEAF_COMPANY_ID)
+    if data is None:
+        return None
+    try:
+        return parse_advertisement(data)
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True, slots=True)
+class StripAddress:
+    """An address a strip may be reached at, and what it advertises there."""
+
+    address: str
+    advertisement: AdvertisementInfo
+    local_name: str
+
+
+def _name_of(info: bluetooth.BluetoothServiceInfoBleak, stored: str) -> str:
+    """Return the advertised name; Home Assistant gives the address without one."""
+    return stored if info.name in ("", info.address) else info.name
+
+
+@callback
+def strip_addresses(hass: HomeAssistant, entry: ConfigEntry) -> list[StripAddress]:
+    """Return the addresses to try for a strip, in order; at least one.
+
+    The stored one comes first, if it is heard. A strip can move: a factory
+    reset gives it a new address, and an NL62 seems to have advertised its
+    device ID from an address that soon went silent. So any other address advertising
+    the same ID is worth a try, but only the strip's answer shows it is right.
+    The most recently heard one comes first; two in all keep a retry short.
+    """
+    stored: str = entry.data[CONF_ADDRESS]
+    stored_name = entry.data.get(CONF_LOCAL_NAME) or stored
+    known = StripAddress(
+        stored, advertisement_from_entry(dict(entry.data)), stored_name
+    )
+    last = bluetooth.async_last_service_info(hass, stored, connectable=True)
+    if last is not None and (fresh := parse_service_info(last)) is not None:
+        known = StripAddress(stored, fresh, _name_of(last, stored_name))
+
+    heard: list[StripAddress] = []
+    if bluetooth.async_ble_device_from_address(hass, stored, connectable=True):
+        heard.append(known)
+    for info in sorted(
+        bluetooth.async_discovered_service_info(hass, connectable=True),
+        key=lambda info: info.time,
+        reverse=True,
+    ):
+        advertisement = parse_service_info(info)
+        if (
+            info.address != stored
+            and advertisement is not None
+            and unique_id_for(advertisement, info.address) == entry.unique_id
+        ):
+            name = _name_of(info, stored_name)
+            heard.append(StripAddress(info.address, advertisement, name))
+    return heard[:MAX_ADDRESSES] or [known]
+
+
 class NanoleafLinkError(NanoleafConnectionError):
     """No link to the strip could be opened, so nothing was sent to it."""
 
@@ -163,17 +236,16 @@ class NanoleafNoSlotError(NanoleafLinkError):
 
 async def async_connect(
     hass: HomeAssistant,
-    address: str,
-    advertisement: AdvertisementInfo,
-    local_name: str,
+    strip: StripAddress,
     disconnected_callback: Callable[[BleakClientWithServiceCache], None] | None = None,
+    max_attempts: int = MAX_CONNECT_ATTEMPTS,
 ) -> tuple[BleakClientWithServiceCache, NanoleafDevice]:
     """Connect through Home Assistant's Bluetooth stack, without logging in.
 
     Raise NanoleafLinkError (or a subclass) when no link can be opened.
     """
     ble_device = bluetooth.async_ble_device_from_address(
-        hass, address, connectable=True
+        hass, strip.address, connectable=True
     )
     if ble_device is None:
         raise NanoleafNotInRangeError("not in range of any Bluetooth adapter or proxy")
@@ -181,10 +253,13 @@ async def async_connect(
         client = await establish_connection(
             BleakClientWithServiceCache,
             ble_device,
-            local_name,
+            strip.local_name,
             disconnected_callback=disconnected_callback,
+            max_attempts=max_attempts,
             ble_device_callback=lambda: (
-                bluetooth.async_ble_device_from_address(hass, address, connectable=True)
+                bluetooth.async_ble_device_from_address(
+                    hass, strip.address, connectable=True
+                )
                 or ble_device
             ),
         )
@@ -192,22 +267,52 @@ async def async_connect(
         raise NanoleafNoSlotError(str(exc)) from exc
     except (BleakError, TimeoutError, OSError) as exc:
         raise NanoleafLinkError(str(exc) or type(exc).__name__) from exc
-    return client, NanoleafDevice(client, advertisement, name=local_name)
+    return client, NanoleafDevice(client, strip.advertisement, name=strip.local_name)
 
 
 async def async_probe(
-    hass: HomeAssistant,
-    address: str,
-    advertisement: AdvertisementInfo,
-    local_name: str,
-    secret: str | Credentials,
+    hass: HomeAssistant, strip: StripAddress, secret: str | Credentials
 ) -> Credentials:
     """Pair with a setup code, or log in with credentials; return the credentials.
 
     The device information is read too, to show the session really works.
     Raise NanoleafError (or a subclass) when any of it fails.
     """
-    client, device = await async_connect(hass, address, advertisement, local_name)
+    client, device = await async_connect(hass, strip)
+    return await _async_check(client, device, secret)
+
+
+async def async_connect_entry(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> tuple[BleakClientWithServiceCache, NanoleafDevice, StripAddress]:
+    """Connect to an entry's strip at the first address that opens a link."""
+    addresses = strip_addresses(hass, entry)
+    for number, strip in enumerate(addresses, 1):
+        try:
+            client, device = await async_connect(hass, strip)
+        except NanoleafLinkError as exc:
+            if number == len(addresses):
+                raise
+            _LOGGER.debug("%s: no link at %s: %s", entry.title, strip.address, exc)
+            continue
+        return client, device, strip
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+async def async_probe_entry(
+    hass: HomeAssistant, entry: ConfigEntry, secret: str | Credentials
+) -> tuple[Credentials, StripAddress]:
+    """Like async_probe, for a strip set up before, wherever it is now."""
+    client, device, strip = await async_connect_entry(hass, entry)
+    return await _async_check(client, device, secret), strip
+
+
+async def _async_check(
+    client: BleakClientWithServiceCache,
+    device: NanoleafDevice,
+    secret: str | Credentials,
+) -> Credentials:
+    """Pair or log in, read the device information, and disconnect."""
     try:
         if isinstance(secret, Credentials):
             credentials = secret
@@ -249,6 +354,9 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
         #: The last manufacturer data the strip advertised, for diagnostics.
         self.manufacturer_data: bytes | None = None
 
+        #: The address last tried, which errors name.
+        self._tried = self.address
+        self._untrack: CALLBACK_TYPE | None = None
         self._client: BleakClientWithServiceCache | None = None
         self.device: NanoleafDevice | None = None
         self._connect_lock = asyncio.Lock()
@@ -315,20 +423,8 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
 
     async def async_start(self) -> None:
         """Connect and log in for setup; raise what Home Assistant expects."""
-        self.config_entry.async_on_unload(
-            bluetooth.async_register_callback(
-                self.hass,
-                self._async_on_advertisement,
-                bluetooth.BluetoothCallbackMatcher(address=self.address),
-                bluetooth.BluetoothScanningMode.ACTIVE,
-            )
-        )
-        if (
-            info := bluetooth.async_last_service_info(
-                self.hass, self.address, connectable=True
-            )
-        ) is not None:
-            self._async_on_advertisement(info, bluetooth.BluetoothChange.ADVERTISEMENT)
+        self.config_entry.async_on_unload(self._async_untrack)
+        self._async_track()
         try:
             await self._async_ensure_connected()
         except NanoleafAuthError as exc:
@@ -342,10 +438,84 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
                 translation_domain=DOMAIN,
                 translation_key="cannot_connect",
                 translation_placeholders={
-                    "address": self.address,
+                    "address": self._tried,
                     "error": str(exc),
                 },
             ) from exc
+
+    @callback
+    def _async_track(self) -> None:
+        """Follow the advertisements sent from the strip's address."""
+        self._async_untrack()
+        if self._closing:
+            # Unloaded while logging in: nothing would undo the callback.
+            return
+        self._untrack = bluetooth.async_register_callback(
+            self.hass,
+            self._async_on_advertisement,
+            bluetooth.BluetoothCallbackMatcher(address=self.address),
+            bluetooth.BluetoothScanningMode.ACTIVE,
+        )
+        if (
+            info := bluetooth.async_last_service_info(
+                self.hass, self.address, connectable=True
+            )
+        ) is not None:
+            self._async_on_advertisement(info, bluetooth.BluetoothChange.ADVERTISEMENT)
+
+    @callback
+    def _async_untrack(self) -> None:
+        if self._untrack is not None:
+            self._untrack()
+            self._untrack = None
+
+    @callback
+    def _async_moved(self, strip: StripAddress) -> None:
+        """Store the address the strip answered at, if it is another one."""
+        if strip.address == self.address:
+            return
+        _LOGGER.info(
+            "%s answered at %s; it was at %s before",
+            self.config_entry.title,
+            strip.address,
+            self.address,
+        )
+        self.store.async_move_device(self.address, strip.address)
+        self.address = strip.address
+        self.local_name = strip.local_name
+        self.name = f"{DOMAIN} {strip.address}"
+        self.hass.config_entries.async_update_entry(
+            self.config_entry,
+            data={
+                **self.config_entry.data,
+                CONF_ADDRESS: strip.address,
+                CONF_LOCAL_NAME: strip.local_name,
+            },
+        )
+        self.async_update_device_address()
+        self._async_track()
+
+    @callback
+    def async_update_device_address(self) -> None:
+        """Drop the addresses the strip had before from its device.
+
+        Entities only add connections to their device.
+        """
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(
+            registry, self.config_entry.entry_id
+        ):
+            connections = {
+                connection
+                for connection in device.connections
+                if connection[0] != dr.CONNECTION_BLUETOOTH
+            } | {(dr.CONNECTION_BLUETOOTH, self.address)}
+            if connections == device.connections:
+                continue
+            try:
+                registry.async_update_device(device.id, new_connections=connections)
+            except dr.DeviceConnectionCollisionError as exc:
+                _LOGGER.debug("keeping the old addresses of the device: %s", exc)
 
     @callback
     def _async_on_advertisement(
@@ -439,46 +609,78 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
             if self.connected and self.device is not None:
                 return self.device
             await self._async_drop_connection()
-            # A refusal is checked once more on a fresh connection before it
-            # is reported: asking to pair again stops the entry, so a hiccup
-            # mistaken for a refusal would cost far more than one reconnect.
-            for attempt in (1, 2):
-                wait = RECONNECT_DELAY - (time.monotonic() - self._disconnected_at)
-                if wait > 0:
-                    await asyncio.sleep(wait)
-                client, device = await async_connect(
-                    self.hass,
-                    self.address,
-                    self.advertisement,
-                    self.local_name,
-                    self._on_disconnected,
-                )
-                self._client = client
-                try:
-                    await device.login(
-                        credentials_from_entry(dict(self.config_entry.data))
-                    )
-                except NanoleafAuthError as exc:
-                    await self._async_drop_connection()
-                    if attempt == 2:
-                        raise
-                    _LOGGER.debug(
-                        "%s: login refused (%s); retrying on a fresh connection",
-                        self.config_entry.title,
-                        exc,
-                    )
-                    continue
-                except NanoleafError:
-                    await self._async_drop_connection()
-                    raise
-                break
-            self.device = device
+            device = self.device = await self._async_find_and_log_in()
             self.scenes.reset()
             self.async_update_listeners()
             _LOGGER.debug(
                 "%s: connected (%s)", self.config_entry.title, device.protocol
             )
             return device
+
+    async def _async_find_and_log_in(self) -> NanoleafDevice:
+        """Log in at the first address the strip answers at, and store it."""
+        addresses = strip_addresses(self.hass, self.config_entry)
+        for number, strip in enumerate(addresses, 1):
+            self._tried = strip.address
+            try:
+                device = await self._async_log_in(strip)
+            except NanoleafAuthError:
+                # A refusal is an answer too: pairing again has to happen there.
+                self._async_moved(strip)
+                raise
+            except NanoleafError as exc:
+                if number == len(addresses):
+                    raise
+                _LOGGER.debug(
+                    "%s: no answer at %s (%s); trying another address",
+                    self.config_entry.title,
+                    strip.address,
+                    exc,
+                )
+                continue
+            self._async_moved(strip)
+            return device
+        raise AssertionError("unreachable")  # pragma: no cover
+
+    async def _async_log_in(self, strip: StripAddress) -> NanoleafDevice:
+        """Connect and log in at one address.
+
+        A refusal is checked once more on a fresh connection before it is
+        reported: asking to pair again stops the entry, so a hiccup mistaken
+        for a refusal would cost far more than one reconnect.
+        """
+        stored = strip.address == self.address
+        if stored:
+            strip = StripAddress(self.address, self.advertisement, self.local_name)
+        for attempt in (1, 2):
+            wait = RECONNECT_DELAY - (time.monotonic() - self._disconnected_at)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            client, device = await async_connect(
+                self.hass,
+                strip,
+                self._on_disconnected,
+                # Commands wait meanwhile, so an unproven address gets less.
+                MAX_CONNECT_ATTEMPTS if stored else UNPROVEN_CONNECT_ATTEMPTS,
+            )
+            self._client = client
+            try:
+                await device.login(credentials_from_entry(dict(self.config_entry.data)))
+            except NanoleafAuthError as exc:
+                await self._async_drop_connection()
+                if attempt == 2:
+                    raise
+                _LOGGER.debug(
+                    "%s: login refused (%s); retrying on a fresh connection",
+                    self.config_entry.title,
+                    exc,
+                )
+                continue
+            except NanoleafError:
+                await self._async_drop_connection()
+                raise
+            return device
+        raise AssertionError("unreachable")  # pragma: no cover
 
     async def _async_drop_connection(self) -> None:
         client, self._client, self.device = self._client, None, None
@@ -491,7 +693,9 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
             if not self._closing:
                 self.async_update_listeners()
 
-    async def async_probe(self, secret: str | Credentials) -> Credentials:
+    async def async_probe(
+        self, secret: str | Credentials
+    ) -> tuple[Credentials, StripAddress]:
         """Check new credentials (reauth, reconfigure) on the strip's only link.
 
         A second connection beside this one breaks both: the proxy answers
@@ -505,13 +709,7 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
             if wait > 0:
                 await asyncio.sleep(wait)
             try:
-                return await async_probe(
-                    self.hass,
-                    self.address,
-                    self.advertisement,
-                    self.local_name,
-                    secret,
-                )
+                return await async_probe_entry(self.hass, self.config_entry, secret)
             finally:
                 self._disconnected_at = time.monotonic()
                 if not self._closing:
@@ -551,7 +749,7 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="update_failed",
-                translation_placeholders={"address": self.address, "error": str(exc)},
+                translation_placeholders={"address": self._tried, "error": str(exc)},
             ) from exc
 
     async def _async_update_data(self) -> NanoleafData:
@@ -570,7 +768,7 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
             raise UpdateFailed(
                 translation_domain=DOMAIN,
                 translation_key="update_failed",
-                translation_placeholders={"address": self.address, "error": str(exc)},
+                translation_placeholders={"address": self._tried, "error": str(exc)},
             ) from exc
 
     async def _async_poll(self, device: NanoleafDevice) -> NanoleafData:
