@@ -18,6 +18,7 @@ from custom_components.nanoleaf_ble.const import (
     DATA_STORE,
     DOMAIN,
 )
+from custom_components.nanoleaf_ble.lib.advertisement import MIN_LENGTH
 from custom_components.nanoleaf_ble.library import StripSceneRecord
 from homeassistant.config_entries import SOURCE_BLUETOOTH, ConfigEntryState
 from homeassistant.const import CONF_ADDRESS
@@ -174,6 +175,8 @@ async def test_moves_while_loaded(
     ):
         await bluetooth.connected.disconnect()
         await coordinator.async_refresh()
+        # A reload caused by the new address would run here.
+        await hass.async_block_till_done()
     assert coordinator.connected
     assert init_integration.runtime_data is coordinator
     assert coordinator.address == NEW
@@ -348,3 +351,50 @@ async def test_failed_pairing_stores_no_address(
     )
     assert result["errors"] == {"base": "cannot_connect"}
     assert entry.data[CONF_ADDRESS] == FLEETING
+
+
+async def _pair_again(hass: HomeAssistant, entry: MockConfigEntry) -> str:
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SETUP_CODE: "12345678", CONF_ADVANCED: {}}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    await hass.async_block_till_done()
+    return result["reason"]
+
+
+async def test_pairing_again_refuses_another_strip(
+    hass: HomeAssistant, bluetooth: Bluetooth
+) -> None:
+    """The entry's address advertises another device ID."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=LOCAL_NAME, unique_id="ffffffffffffffff", data=entry_data()
+    )
+    entry.add_to_hass(hass)
+    before = dict(entry.data)
+    assert await _pair_again(hass, entry) == "wrong_device"
+    assert dict(entry.data) == before
+
+
+@pytest.mark.parametrize("unique_id", [EUI, ADDRESS])
+@pytest.mark.parametrize(
+    "manufacturer_data",
+    [NL62_MANUFACTURER_DATA[:MIN_LENGTH], b""],
+    ids=["no_device_id", "unreadable"],
+)
+async def test_pairing_again_without_a_device_id(
+    hass: HomeAssistant,
+    bluetooth: Bluetooth,
+    unique_id: str,
+    manufacturer_data: bytes,
+) -> None:
+    """A strip that does not say its ID now is not taken for another one."""
+    bluetooth.service_info = make_service_info(manufacturer_data)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=LOCAL_NAME, unique_id=unique_id, data=entry_data()
+    )
+    entry.add_to_hass(hass)
+    assert await _pair_again(hass, entry) == "reconfigure_successful"
+    assert entry.unique_id == unique_id
+    assert entry.data[CONF_ADDRESS] == ADDRESS
+    await hass.config_entries.async_unload(entry.entry_id)

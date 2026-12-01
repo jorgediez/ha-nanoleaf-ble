@@ -336,7 +336,8 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                     error = _error_key(exc, code is None)
                     detail = str(exc)
             if error is None and credentials is not None:
-                # The strip at the entry's address must still be the same one.
+                # The strip at the entry's address must still be the same one, as
+                # far as it says: without an ID there is nothing to compare.
                 advertisement = strip.advertisement
                 if advertisement.device_id is not None:
                     await self.async_set_unique_id(advertisement.device_id)
