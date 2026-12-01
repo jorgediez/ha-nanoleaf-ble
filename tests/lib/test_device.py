@@ -33,6 +33,7 @@ from ..common import (
     FakeV3Strip,
     StripState,
     advertisement_bytes,
+    device_information_tlvs,
 )
 
 NL62 = parse_advertisement(NL62_MANUFACTURER_DATA)
@@ -133,6 +134,35 @@ async def test_colour_temperature_where_supported():
     assert (await device.get_state(colour_temperature=True)).colour_temperature == 4000
 
 
+@pytest.mark.parametrize(
+    ("strip", "advertisement"),
+    [
+        (FakeLegacyStrip(), NL62),
+        (FakeLegacyStrip(v2=True), NL68),
+        (FakeV3Strip(), NL55_V3),
+        (FakeV3Strip(prime=SRP_N_512), NL68_V3),
+    ],
+    ids=["legacy", "v2", "v3", "v3 matter"],
+)
+async def test_every_light_write_on_each_protocol(strip, advertisement):
+    """Each fake takes only the method its generation is known to accept."""
+    strip.state.colour_temperature = 2700
+    device = NanoleafDevice(strip, advertisement, name=LOCAL_NAME)
+    await device.login(Credentials(TOKEN, 0x0042 if advertisement.ltpdu_v3 else None))
+    await device.set_light(on=True)
+    await device.set_light(brightness=40)
+    await device.set_light(hue=240, saturation=100)
+    await device.set_light(colour_temperature=4000)
+    state = await device.get_state(colour_temperature=True)
+    assert (state.on, state.brightness, state.hue, state.saturation) == (
+        True,
+        40,
+        240,
+        100,
+    )
+    assert state.colour_temperature == 4000
+
+
 async def test_failed_endpoint_raises():
     device, strip = await _logged_in()
     strip.state.statuses["lb/0/pb"] = 2
@@ -151,14 +181,36 @@ async def test_device_information():
 
 
 def test_device_information_tlv_form():
-    data = bytes([0x03, 3]) + b"1.0" + bytes([0x04, 2]) + b"SN" + bytes([0x0C, 2, 0, 1])
-    data += bytes([0xFE, 5]) + b"5.0.1" + bytes([0x06, 2, 0xAB, 0xCD])
-    info = parse_device_information(data)
-    assert info.hardware_version == "1.0"
+    info = parse_device_information(
+        device_information_tlvs(
+            (0x03, b"4.1.8"),
+            (0x04, b"SN"),
+            (0x0C, b"\x00\x01"),
+            (0xFE, b"5.1.45"),
+            (0x06, b"AB345678"),  # printable, and still hex
+        )
+    )
+    assert info.hardware_version == "4.1.8"
     assert info.serial_number == "SN"
-    assert info.firmware_version == "5.0.1"
-    assert info.eui == "abcd"
+    assert info.firmware_version == "5.1.45"
+    assert info.eui == b"AB345678".hex()
     assert info.extra == {"type_0c": "0001"}
+
+
+def test_device_information_tlv_versions_as_numbers():
+    info = parse_device_information(
+        device_information_tlvs((0x03, b"\x04\x01\x08"), (0xFE, b"\x05\x01\x2d"))
+    )
+    assert (info.hardware_version, info.firmware_version) == ("4.1.8", "5.1.45")
+
+
+def test_device_information_tlv_empty_and_cut_short():
+    record = device_information_tlvs((0x03, b""), (0x04, b"SN"), (0xFE, b"5.1.45"))
+    info = parse_device_information(record[:-1])
+    assert info.hardware_version is None
+    assert info.serial_number == "SN"
+    assert info.firmware_version is None
+    assert info.extra == {}
 
 
 def test_device_information_old_hardware():

@@ -37,8 +37,8 @@ how to report it privately.
   BR30, GU10, Downlight, Ceiling lamp): these are set up as *unverified*. A
   device report tells us they work, and which code is which product.
 - **Firmware 5.0.0 and later**: the LTPDUv3 protocol is implemented from the
-  app's code but has never met a real device. A debug log of pairing is gold.
-  Its scene format (Effects V2) is not implemented yet.
+  app's code. Pairing and reading work on an NL67; reports of control, and of
+  other models, are welcome. Its scene format (Effects V2) is not implemented yet.
 - **1D devices** (NL71, NL72, NL73, NL75, NL77): they use the same transport
   with their own scene commands, which are not covered.
   [docs/PROTOCOL.md](docs/PROTOCOL.md) §14 lists what is known.

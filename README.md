@@ -55,7 +55,7 @@ from Home Assistant without taking a slot — and no Thread border router.
 | NL55 | Essentials Lightstrip | Should work — **testers wanted** |
 | NL68 | Essentials Lightstrip (Matter) | Should work — **testers wanted** |
 | NL45 | Essentials A19 bulb | Should work — **testers wanted** |
-| NL67 | Essentials A19 bulb (Matter) | **Unverified**: same protocol as the NL68, never reported on |
+| NL67 | Essentials A19 bulb (Matter) | **Unverified**: on firmware 5.1.45, pairing and reading work; control not confirmed yet |
 | NL53, NL54, NL65, NL70 | Essentials BR30, GU10, Downlight, Ceiling lamp (Matter) | **Unverified**: same protocol as the NL68, never reported on |
 | Any of the above on firmware **5.0.0 or later** | | **Experimental**: on/off, brightness, colour and identify only (see below) |
 
@@ -82,10 +82,10 @@ Elements, Lines) are Wi-Fi devices with their own core integration.
   proxies accordingly (`bluetooth_proxy: active: true` and, if needed, more
   `connection_slots`).
 * **Firmware 5.0.0 and later is experimental.** It speaks a newer protocol
-  (LTPDUv3) that is implemented from the app's code but has never been tested on
-  a real strip, and stores scenes in a different format that is not implemented.
-  Scenes and Restore on/off after power loss are therefore not available there. A
-  repair notice says so.
+  (LTPDUv3) that is implemented from the app's code. Pairing, reading and
+  identify work on a real NL67; control is not confirmed yet. It stores scenes in
+  a different format that is not implemented, so scenes and Restore on/off after
+  power loss are not available there. A repair notice says so.
 * **Legacy firmware cannot unpair.** Below firmware 5 the strip has no command
   to forget a controller, so removing the integration leaves its token valid on
   the strip until a factory reset. (On firmware 5 removal unpairs.) The token is

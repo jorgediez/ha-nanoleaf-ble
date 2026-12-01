@@ -2,7 +2,7 @@
 
 I reconstructed this protocol from the Nanoleaf Android app (`me.nanoleaf.nanoleaf`; the APK is not part of this repository) by decompiling it with jadx 1.5.1. Each section names the source class it came from, using the de-obfuscated names jadx recovered from Kotlin metadata.
 
-> **Status.** The **legacy protocol (§3) and the LTPDU command layer (§4.1–4.3) are verified on real hardware**; see §7. The LTPDUv3 path (§2) is still static analysis only: no firmware ≥ 5.0.0 device has been tested. Every byte layout, constant and algorithm comes from the app's code. Where the app's behaviour is odd (for example, unpadded SRP values), the oddity is documented as it is, because the device has to match it. The reference implementation is the integration's protocol library, `custom_components/nanoleaf_ble/lib/`, with a command-line client in `scripts/nanoleaf_cli.py`.
+> **Status.** The **legacy protocol (§3) and the LTPDU command layer (§4.1–4.3) are verified on real hardware**; see §7. The LTPDUv3 path (§2) comes from static analysis, partly confirmed on one NL67 with firmware 5.1.45 (user report, 2026-12-01): pairing with the 11-digit code, encryption, reads and Identify work, and writes must use POST (§4.1); writing with POST has not been confirmed yet. Every byte layout, constant and algorithm comes from the app's code. Where the app's behaviour is odd (for example, unpadded SRP values), the oddity is documented as it is, because the device has to match it. The reference implementation is the integration's protocol library, `custom_components/nanoleaf_ble/lib/`, with a command-line client in `scripts/nanoleaf_cli.py`.
 
 ---
 
@@ -32,7 +32,7 @@ The app speaks two BLE protocol generations. It picks one from the firmware vers
 Both carry the same **LTPDU command language** (§4): endpoint strings such as `lb/0/oo` (on/off) with binary values.
 
 What you need in both cases:
-1. The device's **setup code**: on HomeKit Essentials, the **8-digit** HomeKit-style code on the label or in the QR code (`XXX-XX-XXX`); on v2 devices (Matter Essentials, 1D, Sense+), the **11-digit** Matter manual pairing code (`XXXX-XXX-XXXX`). The app sends all 11 digits as they are (`MatterPayload.code11`, `LightTalkPairSetup`), not the passcode they encode; not tested on hardware yet. Drop the dashes. Pairing with it returns an **auth token**, which you store and use on every later connection.
+1. The device's **setup code**: on HomeKit Essentials, the **8-digit** HomeKit-style code on the label or in the QR code (`XXX-XX-XXX`); on v2 devices (Matter Essentials, 1D, Sense+), the **11-digit** Matter manual pairing code (`XXXX-XXX-XXXX`). The app sends all 11 digits as they are (`MatterPayload.code11`, `LightTalkPairSetup`), not the passcode they encode; confirmed on an NL67 with firmware 5.1.45 (user report, 2026-12-01). Drop the dashes. Pairing with it returns an **auth token**, which you store and use on every later connection.
 2. **v3 only:** the **BLE advertised local name**, which is the SRP username, and the `client_id` the device assigns while you pair.
 
 ---
@@ -245,9 +245,9 @@ A request is a concatenation of commands. Each command is a set of TLVs: **2-byt
 | `0x0002` | Request payload. Omitted for reads. |
 
 Example: set brightness to 50 % on v3:
-`0001 0007 "lb/0/pb" | 0004 0001 02 | 0002 0002 0032`
+`0001 0007 "lb/0/pb" | 0004 0001 01 | 0002 0002 0032`
 
-The app uses **PUT** to set a value and **GET** to read one; GET carries no payload.
+The app uses **POST** to set a value and **GET** to read one; GET carries no payload. (`CommandCentreRepository`: `writePower`, `writeBrightness`, `writeHSColor` and `writeTemperature` all pass `RequestType.POST`, and nothing on the way to `pg/i` changes it.) **LTPDUv3 refuses PUT** with status 6 (seen on an NL67, firmware 5.1.45, writing `lb/0/oo`). **HomeKit devices accept PUT** (verified on the NL62, where the CoAP header carries it; POST was not tried).
 
 ### 4.2 Endpoints
 
@@ -340,10 +340,10 @@ On firmware ≥ 5.0.0 ("NL-Core"), the app instead uses Effects V2: `effect/disp
 1. Connect. Set the MTU to 512. Enable indications on `A1C2…`.
 2. Run SRP steps 1–2 with the stored token (or steps 1–3 with the setup code the first time).
 3. Encrypt these concatenated commands and send them as uri=2:
-   * `lb/0/oo` PUT `01`
-   * `lb/0/pb` PUT `0028`
-   * `lb/0/hu` PUT `0000`
-   * `lb/0/sa` PUT `0064`
+   * `lb/0/oo` POST `01`
+   * `lb/0/pb` POST `0028`
+   * `lb/0/hu` POST `0000`
+   * `lb/0/sa` POST `0064`
 4. Decrypt the response and check that every status is `00`.
 
 **Legacy (fw < 5, NL55):**
@@ -552,7 +552,7 @@ The app's parser (`ng.d` DeviceInformationFormat) accepts three forms:
 | 29–36 | EUI-64 (= the device ID in the advertisement) |
 
   This strip returned `2.0.0 / 1.6.49 / <serial> / <EUI-64>` (the serial number and EUI are replaced by placeholders here).
-* **TLV form** (other lengths): 1-byte type, 1-byte length. Types: `03` hardware, `04` serial, `06` EUI, `07` addressable, `08` country code, `09` setup key, `0A` discriminator, `0B` model, `0C` vendor ID, `0D` product ID, `1B` partner model (used when the model is `M1`/`M2`/`M3`), `1C` sub-model, `FE` firmware.
+* **TLV form** (other lengths): 1-byte type, **2-byte big-endian length** (`TlvArray`, `TlvClasses.DeviceInfo`). A version of exactly 3 bytes is three numbers, any other length is text; the EUI is raw bytes; empty values are skipped. Types: `03` hardware, `04` serial, `06` EUI, `07` addressable, `08` country code, `09` setup key, `0A` discriminator, `0B` model, `0C` vendor ID, `0D` product ID, `1B` partner model (used when the model is `M1`/`M2`/`M3`), `1C` sub-model, `FE` firmware.
 * **JSON form** (MQTT devices): `firmwareVersion`, `hardwareVersion`, `serialNo`.
 
 The **model number** the app displays comes from the BLE advertisement (§1). For `NLM0` partner devices it's the sub-model at offset 19, here `NL62`.
@@ -587,7 +587,7 @@ Whether the strip restores its last **on/off state** after a power cut. The app 
 | Power-loss recovery (`ci` `09 xx`), device info (`di`) | covered; tested |
 | Persistent session, reconnect | covered; tested |
 | Unpair | v3 documented and implemented, untested; legacy has none (verified) |
-| **LTPDUv3 (fw ≥ 5)** | handshake, crypto and framing documented and implemented; **never run on hardware**. Not implemented: session resume, event decryption, client migration (`0D`), OTA. |
+| **LTPDUv3 (fw ≥ 5)** | handshake, crypto and framing documented and implemented; **pairing, reads and Identify confirmed on an NL67** (firmware 5.1.45), writes not yet. Not implemented: session resume, event decryption, client migration (`0D`), OTA. |
 | **Effects V2 / NL-Core scenes** (fw ≥ 5: `effect`, `effect/display`, `lb/*/effect/select_id`) | TLV types listed; full motion-option encoding not traced; not implemented |
 | **1D `ci` commands** (`01 xx` Effects1D, Paint1D, layout, LEDs-per-zone) | type codes listed only |
 | Schedules (`nlsch*`), time/timezone/location, Auto-CCT, Thread/Matter commissioning, Wi-Fi status, Open API token, Mijia, cloud-sync endpoints | endpoint names listed only; value formats not traced |
@@ -629,7 +629,7 @@ Everything here is based on the verified behaviour of NL62 (legacy firmware). It
 **Scene state notes**
 * *Settled (§7.3):* `07 07` is `00` for a static colour, `ff` for a preview; on after off resumes the scene; brightness dims scenes. Cheap insurance against the unreproduced §7 quirk: treat the light as on if `oo`=1 **or** `07 07` ≠ `00`.
 * While a scene plays, `hu`/`sa` keep the last static colour. Report the effect, and not that colour, as the state.
-* Firmware ≥ 5.0.0 switches the protocol to LTPDUv3 (§2): implemented but untested, and its scene format (Effects V2) isn't implemented.
+* Firmware ≥ 5.0.0 switches the protocol to LTPDUv3 (§2): implemented and partly confirmed, and its scene format (Effects V2) isn't implemented.
 
 **Reproducing the analysis**
 Decompile `base.apk` with jadx 1.5.1 (`jadx -d out --no-res base.apk`). Key classes: `LTPDUv3BluetoothConnection`, `BaseLTPDUv3Connection`, `homekitclient/networking/bluetooth/b` (legacy), `CommandCentreRepository`, `NanoleafEffect`, `SecretLabsDefaultSimpleSceneWriter`, `Constants`, `TlvType2`. `tests/lib/test_protocol_basics.py` checks the crypto and encoders against the app's algorithms without hardware, and `tests/common.py` has fake strips speaking both protocols.
