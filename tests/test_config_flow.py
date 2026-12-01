@@ -171,8 +171,8 @@ async def test_connected_but_no_answer(
 async def test_unverified_models_are_discovered(
     hass: HomeAssistant, bluetooth: Bluetooth
 ) -> None:
-    """The NL68's Matter Essentials siblings reach the pair form."""
-    for model in ("NL67", "NL53", "NL54", "NL65", "NL70"):
+    """Matter Essentials nobody has reported on reach the pair form."""
+    for model in ("NL53", "NL54", "NL65", "NL70"):
         result = await hass.config_entries.flow.async_init(
             DOMAIN,
             context={"source": SOURCE_BLUETOOTH},
