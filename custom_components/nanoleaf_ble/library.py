@@ -276,6 +276,17 @@ class SceneStore:
             self._changed()
 
     @callback
+    def async_move_device(self, old: str, new: str) -> None:
+        """Keep the records of a strip that moved to a new address.
+
+        Scenes that did not survive the move (a factory reset) are forgotten
+        when the strip is next read.
+        """
+        if old != new and old in self._devices:
+            self._devices[new] = self._devices.pop(old)
+            self._changed()
+
+    @callback
     def async_remove_device(self, address: str) -> None:
         """Forget everything about a strip whose entry was removed."""
         if self._devices.pop(address, None) is not None:

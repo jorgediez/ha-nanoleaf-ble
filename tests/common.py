@@ -68,6 +68,7 @@ def make_service_info(
     name: str = LOCAL_NAME,
     rssi: int = -60,
     company_id: int = const.NANOLEAF_COMPANY_ID,
+    time: float = 0,
 ) -> BluetoothServiceInfoBleak:
     """Return the service info Home Assistant would pass on discovery."""
     return BluetoothServiceInfoBleak(
@@ -81,7 +82,7 @@ def make_service_info(
         device=make_ble_device(address, name),
         advertisement=None,
         connectable=True,
-        time=0,
+        time=time,
         tx_power=None,
     )
 

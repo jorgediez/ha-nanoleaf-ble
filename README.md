@@ -157,9 +157,11 @@ also needs the client ID that came with it.
 If the strip is factory-reset, it comes back with a new Bluetooth address and
 forgets every pairing. Home Assistant recognises it by its device ID, which a
 reset keeps: the existing entry moves to the new address and asks you to pair
-again, rather than the strip showing up as a new device. The strip's name in
-Home Assistant ends with the tag in its advertised name (*40G8* in
-*Secretlab MAGRGB 40G8*), which a reset keeps too.
+again, rather than the strip showing up as a new device. The entry only moves
+once the strip answers at the new address, and you are asked to pair again only
+if the strip refuses its token. The strip's name in Home Assistant ends with the
+tag in its advertised name (*40G8* in *Secretlab MAGRGB 40G8*), which a reset
+keeps too.
 
 ### Options
 

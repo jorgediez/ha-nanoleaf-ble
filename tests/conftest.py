@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Generator
 from typing import Any
 from unittest.mock import AsyncMock, PropertyMock, patch
 
+from bleak.exc import BleakError
 import pytest
 
 from custom_components.nanoleaf_ble.const import (
@@ -66,6 +67,11 @@ class Bluetooth:
         self.tokens = {TOKEN}
         self.service_info = make_service_info()
         self.in_range = True
+        #: Other advertisements heard, and addresses that open no link.
+        self.others: list[Any] = []
+        self.unreachable: set[str] = set()
+        #: The addresses tried, in order.
+        self.tried: list[str] = []
         self.callbacks: list[Any] = []
         #: Clients to hand out before falling back to fresh legacy strips.
         self.queued: list[Any] = []
@@ -76,6 +82,12 @@ class Bluetooth:
         self.overlaps = 0
         self.connected: Any = None
         self.clients: list[Any] = []
+
+    @property
+    def heard(self) -> dict[str, Any]:
+        """Return the advertisements heard, by address."""
+        infos = [self.service_info, *self.others] if self.in_range else []
+        return {info.address: info for info in infos}
 
     def new_strip(self) -> Any:
         """Return the strip reached over a fresh link (a new key exchange)."""
@@ -100,15 +112,18 @@ def bluetooth(strip_state: StripState, mock_bluetooth: None) -> Generator[Blueto
     bt = Bluetooth(strip_state)
 
     def ble_device(hass, address, connectable=True):
-        return make_ble_device() if bt.in_range else None
+        return make_ble_device(address) if address in bt.heard else None
 
     def register(hass, callback, matcher, mode):
         bt.callbacks.append(callback)
         return lambda: bt.callbacks.remove(callback)
 
     async def connect(client_class, device, name, disconnected_callback=None, **kw):
+        bt.tried.append(device.address)
         if bt.connect_error is not None:
             raise bt.connect_error
+        if device.address in bt.unreachable:
+            raise BleakError("no link")
         bt.connections += 1
         if any(client.is_connected for client in bt.clients):
             bt.overlaps += 1
@@ -125,15 +140,11 @@ def bluetooth(strip_state: StripState, mock_bluetooth: None) -> Generator[Blueto
         ),
         patch(
             "homeassistant.components.bluetooth.async_last_service_info",
-            side_effect=lambda hass, address, connectable=True: (
-                bt.service_info if bt.in_range else None
-            ),
+            side_effect=lambda hass, address, connectable=True: bt.heard.get(address),
         ),
         patch(
             "homeassistant.components.bluetooth.async_discovered_service_info",
-            side_effect=lambda hass, connectable=True: (
-                [bt.service_info] if bt.in_range else []
-            ),
+            side_effect=lambda hass, connectable=True: list(bt.heard.values()),
         ),
         patch(
             "homeassistant.components.bluetooth.async_register_callback",

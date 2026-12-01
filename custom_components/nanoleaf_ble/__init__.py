@@ -12,7 +12,6 @@ from homeassistant.helpers import config_validation as cv, issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
-    CONF_LOCAL_NAME,
     DATA_STORE,
     DEVICE_REPORT_URL,
     DOMAIN,
@@ -22,7 +21,7 @@ from .coordinator import (
     NanoleafConfigEntry,
     NanoleafCoordinator,
     advertisement_from_entry,
-    async_connect,
+    async_connect_entry,
     credentials_from_entry,
 )
 from .lib import NanoleafError
@@ -56,8 +55,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: NanoleafConfigEntry) -> bool:
     """Set up a strip from a config entry."""
     store = hass.data[DATA_STORE]
-    # A strip that moved to a new address (after a factory reset) leaves the
-    # scene records of the old one behind: that strip's scenes are gone.
+    # Forget the scene records of strips no entry uses. Those of a strip that
+    # moved follow it to its new address.
     store.async_keep_devices(
         {e.data[CONF_ADDRESS] for e in hass.config_entries.async_entries(DOMAIN)}
     )
@@ -70,6 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NanoleafConfigEntry) -> 
         raise
 
     entry.runtime_data = coordinator
+    coordinator.async_update_device_address()
     entry.async_on_unload(
         hass.data[DATA_STORE].async_add_listener(coordinator.async_update_listeners)
     )
@@ -137,18 +137,15 @@ async def async_remove_entry(hass: HomeAssistant, entry: NanoleafConfigEntry) ->
     ir.async_delete_issue(hass, DOMAIN, f"experimental_firmware_{entry.entry_id}")
     ir.async_delete_issue(hass, DOMAIN, f"unverified_model_{entry.entry_id}")
     ir.async_delete_issue(hass, DOMAIN, f"default_scenes_incomplete_{entry.entry_id}")
-    address = entry.data[CONF_ADDRESS]
     if (store := hass.data.get(DATA_STORE)) is not None:
-        store.async_remove_device(address)
+        store.async_remove_device(entry.data[CONF_ADDRESS])
 
     advertisement = advertisement_from_entry(dict(entry.data))
     if not advertisement.ltpdu_v3:
         return
     client = None
     try:
-        client, device = await async_connect(
-            hass, address, advertisement, entry.data.get(CONF_LOCAL_NAME) or address
-        )
+        client, device, _ = await async_connect_entry(hass, entry)
         await device.login(credentials_from_entry(dict(entry.data)))
         await device.unpair()
         _LOGGER.info("Unpaired from %s", entry.title)

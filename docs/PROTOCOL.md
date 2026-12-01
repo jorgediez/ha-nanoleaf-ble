@@ -57,6 +57,7 @@ Source: `lg/C6437C` (BluetoothScanner).
 
 A packet of exactly 10 bytes is a different, shorter scan-result type.
 * **A factory reset changes the Bluetooth address, but not the device ID or the advertised name** (verified 2026-10-19 on the NL62, over two resets: the address changed each time, while bytes 11–18 and the name `Secretlab MAGRGB 40G8` stayed the same). Identify a strip by its device ID.
+* **The address can change without a factory reset** (one case, NL62, 2026-11-30; not reproduced, and not captured over the air). The Home Assistant entry ended up at an address starting `3E`, where the strip was no longer heard, while it advertised the same device ID from an address starting `F9`. Its existing token was accepted there the next day, so it had not been reset in between. If random, the first is a non-resolvable private address and the second a static one. So the device ID tells which strip it is, but only a successful connection shows that an address is usable.
 * **After a reset the strip also advertises as a HomeKit accessory**, from a separate address: Apple manufacturer data (company `0x004C`), HomeKit type `0x06`, status flags `0x01` (not paired with HomeKit). It carries no Nanoleaf data; ignore it.
 * The **device name** used as the SRP username is `ScanRecord.getDeviceName()`, the advertised *Complete Local Name*.
 
@@ -601,7 +602,7 @@ Whether the strip restores its last **on/off state** after a power cut. The app 
 Everything here is based on the verified behaviour of NL62 (legacy firmware). Items marked *open* are not yet known.
 
 **Discovery and setup**
-* `manifest.json` Bluetooth matcher: `{"manufacturer_id": 2059, "connectable": true}`. Parse the advertisement (§1) for model, firmware and EUI. Use the EUI (`device_id`) as the unique ID, not the Bluetooth address: a factory reset changes the address and keeps the EUI (verified 2026-10-19 on the NL62).
+* `manifest.json` Bluetooth matcher: `{"manufacturer_id": 2059, "connectable": true}`. Parse the advertisement (§1) for model, firmware and EUI. Use the EUI (`device_id`) as the unique ID, not the Bluetooth address: a factory reset changes the address and keeps the EUI (verified 2026-10-19 on the NL62). Store an address only once the strip has answered there (§1).
 * Config flow: ask for the setup code (8 digits, or 11 for Matter), then pair (§3.2), then store the **auth token** (and for v3 also `client_id`) in the config entry. `NanoleafDevice.pair()` in the library is the reference. Pairing doesn't disturb the phone app.
 * Use HA's Bluetooth stack: `bleak_retry_connector.establish_connection` with the `BLEDevice` from HA. The library's handshake code is transport-agnostic. Dependencies: `cryptography`; `bleak` comes with HA.
 * Device registry: model from the advertisement (sub-model for `NLM0`), plus hardware, firmware and serial from `di` (§13).

@@ -42,6 +42,7 @@ from .const import (
     CONF_POLL_INTERVAL,
     CONF_SETUP_CODE,
     CONF_TOKEN,
+    DATA_STORE,
     DEFAULT_POLL_INTERVAL,
     DOMAIN,
     MAX_POLL_INTERVAL,
@@ -52,34 +53,23 @@ from .coordinator import (
     NanoleafLinkError,
     NanoleafNoSlotError,
     NanoleafNotInRangeError,
-    advertisement_from_entry,
+    StripAddress,
     async_probe,
+    async_probe_entry,
+    parse_service_info,
+    strip_addresses,
     unique_id_for,
 )
 from .lib import (
-    NANOLEAF_COMPANY_ID,
     SETUP_CODE_LENGTHS,
     AdvertisementInfo,
     Credentials,
     NanoleafAuthError,
     NanoleafError,
     NanoleafTooManyPairingsError,
-    parse_advertisement,
 )
 
 _LOGGER = logging.getLogger(__name__)
-
-
-def _advertisement(
-    info: bluetooth.BluetoothServiceInfoBleak,
-) -> AdvertisementInfo | None:
-    data = info.manufacturer_data.get(NANOLEAF_COMPANY_ID)
-    if data is None:
-        return None
-    try:
-        return parse_advertisement(data)
-    except ValueError:
-        return None
 
 
 def _title(
@@ -190,7 +180,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         self, discovery_info: bluetooth.BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Handle a strip found by Bluetooth discovery."""
-        advertisement = _advertisement(discovery_info)
+        advertisement = parse_service_info(discovery_info)
         if advertisement is None or not advertisement.supported:
             return self.async_abort(reason="not_supported")
         await self._async_set_strip(discovery_info, advertisement)
@@ -207,7 +197,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         """Pick one of the strips Home Assistant has heard."""
         if user_input is not None:
             info = self._discovered[user_input[CONF_ADDRESS]]
-            advertisement = _advertisement(info)
+            advertisement = parse_service_info(info)
             assert advertisement is not None  # noqa: S101 - listed only when parsed
             await self._async_set_strip(info, advertisement, raise_on_progress=False)
             self._service_info = info
@@ -218,7 +208,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         for info in bluetooth.async_discovered_service_info(
             self.hass, connectable=True
         ):
-            advertisement = _advertisement(info)
+            advertisement = parse_service_info(info)
             if (
                 advertisement is not None
                 and advertisement.supported
@@ -233,7 +223,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(CONF_ADDRESS): vol.In(
                         {
-                            address: f"{_title(_advertisement(info), info)} ({address})"  # type: ignore[arg-type]
+                            address: f"{_title(parse_service_info(info), info)} ({address})"  # type: ignore[arg-type]
                             for address, info in self._discovered.items()
                         }
                     )
@@ -251,16 +241,23 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         """Set the unique id; abort if the strip is set up already.
 
         A strip set up before keeps its entry even at a new address (a factory
-        reset gives it one): the entry follows it and reloads, and asks to pair
-        again if the strip no longer knows the token.
+        reset gives it one). Hearing it there only makes the entry try to
+        connect now (Home Assistant reloads one that is retrying its setup): the
+        coordinator stores the address once the strip answers at it. An address
+        that merely advertises the device ID may never accept a connection.
         """
-        await self.async_set_unique_id(
+        entry = await self.async_set_unique_id(
             unique_id_for(advertisement, info.address),
             raise_on_progress=raise_on_progress,
         )
-        self._abort_if_unique_id_configured(
-            updates={CONF_ADDRESS: info.address, CONF_LOCAL_NAME: info.name}
-        )
+        updates = None
+        if entry is not None:
+            if entry.data.get(CONF_ADDRESS) == info.address:
+                updates = {CONF_LOCAL_NAME: info.name}
+            coordinator = _loaded_coordinator(entry)
+            if coordinator is not None and not coordinator.connected:
+                self.hass.async_create_task(coordinator.async_request_refresh())
+        self._abort_if_unique_id_configured(updates=updates)
 
     async def async_step_pair(
         self, user_input: dict[str, Any] | None = None
@@ -277,9 +274,7 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
                 try:
                     credentials = await async_probe(
                         self.hass,
-                        info.address,
-                        advertisement,
-                        info.name,
+                        StripAddress(info.address, advertisement, info.name),
                         credentials or code or "",
                     )
                 except NanoleafError as exc:
@@ -320,44 +315,43 @@ class NanoleafConfigFlow(ConfigFlow, domain=DOMAIN):
         user_input: dict[str, Any] | None,
     ) -> ConfigFlowResult:
         """Shared by reauth and reconfigure: pair again or enter a token."""
-        address = entry.data[CONF_ADDRESS]
-        advertisement = advertisement_from_entry(dict(entry.data))
-        unique_id = entry.unique_id
-        last = bluetooth.async_last_service_info(self.hass, address, connectable=True)
-        if last is not None and (fresh := _advertisement(last)) is not None:
-            advertisement = fresh
-            unique_id = unique_id_for(fresh, address)
-        local_name = (last.name if last else None) or entry.data.get(
-            CONF_LOCAL_NAME, address
-        )
+        strip = strip_addresses(self.hass, entry)[0]
         errors: dict[str, str] = {}
         detail = ""
         if user_input is not None:
-            code, credentials, error = _parse_input(user_input, advertisement.ltpdu_v3)
+            code, credentials, error = _parse_input(
+                user_input, strip.advertisement.ltpdu_v3
+            )
             if error is None:
                 secret = credentials or code or ""
                 try:
                     if (coordinator := _loaded_coordinator(entry)) is not None:
-                        credentials = await coordinator.async_probe(secret)
+                        credentials, strip = await coordinator.async_probe(secret)
                     else:
-                        credentials = await async_probe(
-                            self.hass, address, advertisement, local_name, secret
+                        credentials, strip = await async_probe_entry(
+                            self.hass, entry, secret
                         )
                 except NanoleafError as exc:
-                    _LOGGER.debug("pairing with %s failed: %s", address, exc)
+                    _LOGGER.debug("pairing with %s failed: %s", entry.title, exc)
                     error = _error_key(exc, code is None)
                     detail = str(exc)
             if error is None and credentials is not None:
-                # The strip at the entry's address must still be the same one.
-                await self.async_set_unique_id(unique_id)
-                self._abort_if_unique_id_mismatch(reason="wrong_device")
+                # The strip at the entry's address must still be the same one, as
+                # far as it says: without an ID there is nothing to compare.
+                advertisement = strip.advertisement
+                if advertisement.device_id is not None:
+                    await self.async_set_unique_id(advertisement.device_id)
+                    self._abort_if_unique_id_mismatch(reason="wrong_device")
+                if (store := self.hass.data.get(DATA_STORE)) is not None:
+                    store.async_move_device(entry.data[CONF_ADDRESS], strip.address)
                 return self.async_update_reload_and_abort(
                     entry,
                     data_updates={
+                        CONF_ADDRESS: strip.address,
                         CONF_TOKEN: credentials.token.hex(),
                         CONF_CLIENT_ID: credentials.client_id,
                         CONF_FIRMWARE: advertisement.firmware_version,
-                        CONF_LOCAL_NAME: local_name,
+                        CONF_LOCAL_NAME: strip.local_name,
                     },
                 )
             errors["base"] = error or "unknown"
