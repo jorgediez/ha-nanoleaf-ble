@@ -9,6 +9,7 @@ from unittest.mock import patch
 from bleak.exc import BleakError
 
 from custom_components.nanoleaf_ble.const import CONF_FIRMWARE, DATA_STORE, DOMAIN
+from custom_components.nanoleaf_ble.lib import parse_advertisement
 from custom_components.nanoleaf_ble.library import StripSceneRecord
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -290,6 +291,16 @@ async def test_unverified_model(hass: HomeAssistant, bluetooth: Bluetooth) -> No
         ir.async_get(hass).async_get_issue(DOMAIN, f"unverified_model_{entry.entry_id}")
         is None
     )
+
+
+def test_nl67_is_verified() -> None:
+    """Tested on firmware 5.1.45 (issue #46)."""
+    advertisement = parse_advertisement(advertisement_bytes("NL67", (5, 1, 45)))
+    assert advertisement.supported
+    assert not advertisement.unverified
+    assert advertisement.ltpdu_v3
+    assert advertisement.matter
+    assert advertisement.product_name == "Nanoleaf Essentials A19 (Matter)"
 
 
 async def test_verified_model_has_no_notice(

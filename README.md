@@ -19,8 +19,8 @@ about 200 ms, and polls that connection to pick up changes made in the app.
 Developed and verified on a **Secretlab MAGRGB (NL62)**, firmware 1.6.49.
 
 > **Testers wanted.** If you have an **Essentials Lightstrip (NL55 or NL68)**,
-> an **Essentials A19 bulb (NL45 or NL67)**, or a Matter Essentials **BR30,
-> GU10, Downlight or Ceiling lamp**, please tell us how it goes — a
+> an **Essentials A19 bulb (NL45)**, or a Matter Essentials **BR30, GU10,
+> Downlight or Ceiling lamp**, please tell us how it goes — a
 > [device report][device-report] with the diagnostics attached takes two
 > minutes, and is how support for your model gets confirmed. Questions and
 > impressions are welcome in the [community forum thread][forum].
@@ -55,7 +55,7 @@ from Home Assistant without taking a slot — and no Thread border router.
 | NL55 | Essentials Lightstrip | Should work — **testers wanted** |
 | NL68 | Essentials Lightstrip (Matter) | Should work — **testers wanted** |
 | NL45 | Essentials A19 bulb | Should work — **testers wanted** |
-| NL67 | Essentials A19 bulb (Matter) | **Unverified**: same protocol as the NL68, never reported on |
+| NL67 | Essentials A19 bulb (Matter) | **Tested** by [lafema][tester-nl67] (firmware 5.1.45, see the last row) |
 | NL53, NL54, NL65, NL70 | Essentials BR30, GU10, Downlight, Ceiling lamp (Matter) | **Unverified**: same protocol as the NL68, never reported on |
 | Any of the above on firmware **5.0.0 or later** | | **Experimental**: on/off, brightness, colour and identify only (see below) |
 
@@ -82,10 +82,10 @@ Elements, Lines) are Wi-Fi devices with their own core integration.
   proxies accordingly (`bluetooth_proxy: active: true` and, if needed, more
   `connection_slots`).
 * **Firmware 5.0.0 and later is experimental.** It speaks a newer protocol
-  (LTPDUv3) that is implemented from the app's code but has never been tested on
-  a real strip, and stores scenes in a different format that is not implemented.
-  Scenes and Restore on/off after power loss are therefore not available there. A
-  repair notice says so.
+  (LTPDUv3) that is implemented from the app's code and confirmed on one light, an
+  NL67 on firmware 5.1.45. It stores scenes in a different format that is not
+  implemented, so scenes and Restore on/off after power loss are not available
+  there. A repair notice says so.
 * **Legacy firmware cannot unpair.** Below firmware 5 the strip has no command
   to forget a controller, so removing the integration leaves its token valid on
   the strip until a factory reset. (On firmware 5 removal unpairs.) The token is
@@ -495,12 +495,16 @@ at your own risk.
 
 * [roysjosh/nanoleaf-ltpdu][ltpdu], which explored the same protocol family over
   Thread.
+* [lafema][tester-nl67], who reported and tested the first Matter light, an NL67
+  on firmware 5 ([#46][issue-46]).
 
 ## License
 
 [MIT](LICENSE)
 
 [device-report]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/new?template=device_report.yml
+[tester-nl67]: https://github.com/lafema
+[issue-46]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/46
 [ltpdu]: https://github.com/roysjosh/nanoleaf-ltpdu
 [forum]: https://community.home-assistant.io/t/nanoleaf-essentials-over-bluetooth-scenes-community-scenes-and-local-control-incl-secretlab-magrgb/1029610
 [marketplace-badge]: https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?logo=homeassistant&logoColor=white

@@ -13,6 +13,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 import logging
+import struct
 from typing import Any
 
 from bleak.exc import BleakError
@@ -109,7 +110,12 @@ def _text(data: bytes) -> str:
 
 
 def parse_device_information(value: bytes) -> DeviceInformation:
-    """Decode the "di" record: a fixed 37-byte layout or TLVs."""
+    """Decode the "di" record: a fixed 37-byte layout or TLVs.
+
+    A TLV has a 1-byte type and a 2-byte big-endian length, and a version of
+    three bytes is three numbers, as the app's DeviceInformationFormat reads
+    them.
+    """
     if len(value) == _DI_FIXED_LENGTH:
         hardware = _text(value[0:10])
         return DeviceInformation(
@@ -120,13 +126,21 @@ def parse_device_information(value: bytes) -> DeviceInformation:
         )
     fields: dict[str, str] = {}
     offset = 0
-    while offset + 2 <= len(value):
-        tlv_type, length = value[offset], value[offset + 1]
-        data = value[offset + 2 : offset + 2 + length]
-        offset += 2 + length
+    while offset + 3 <= len(value):
+        tlv_type, length = struct.unpack_from(">BH", value, offset)
+        offset += 3
+        data = value[offset : offset + length]
+        offset += length
+        if not length or len(data) < length:
+            # Empty, or cut short: the app skips both.
+            continue
         name = _DI_TLV_NAMES.get(tlv_type, f"type_{tlv_type:02x}")
-        printable = all(32 <= byte < 127 for byte in data)
-        fields[name] = data.decode("ascii") if printable else data.hex()
+        if name in ("hardware_version", "firmware_version"):
+            fields[name] = ".".join(map(str, data)) if length == 3 else _text(data)
+        elif name != "eui" and all(32 <= byte < 127 for byte in data):
+            fields[name] = data.decode("ascii")
+        else:
+            fields[name] = data.hex()
     return DeviceInformation(
         hardware_version=fields.pop("hardware_version", None),
         firmware_version=fields.pop("firmware_version", None),
@@ -371,7 +385,10 @@ class NanoleafDevice:
             commands.append(("lb/0/oo", b"\x01" if on else b"\x00"))
         if not commands:
             return
-        result = await self._request(Method.PUT, commands)
+        # The app writes with POST everywhere. Firmware 5 refuses PUT as an invalid
+        # method (NL67); the HomeKit models were verified with PUT (NL62).
+        method = Method.POST if self.ltpdu_v3 or self.advertisement.v2 else Method.PUT
+        result = await self._request(method, commands)
         for endpoint, _value in commands:
             self._value(result, endpoint)
 

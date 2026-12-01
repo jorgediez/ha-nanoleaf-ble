@@ -33,12 +33,13 @@ how to report it privately.
 
 - **NL55, NL68 and NL45 owners**: a device report, even "everything works",
   confirms support.
-- **Matter Essentials owners** (NL67 A19, and the NL53, NL54, NL65 and NL70:
-  BR30, GU10, Downlight, Ceiling lamp): these are set up as *unverified*. A
-  device report tells us they work, and which code is which product.
+- **Matter Essentials owners** (NL53, NL54, NL65 and NL70: BR30, GU10, Downlight,
+  Ceiling lamp): these are set up as *unverified*. A device report tells us they
+  work, and which code is which product.
 - **Firmware 5.0.0 and later**: the LTPDUv3 protocol is implemented from the
-  app's code but has never met a real device. A debug log of pairing is gold.
-  Its scene format (Effects V2) is not implemented yet.
+  app's code and confirmed on one NL67, thanks to
+  [lafema](https://github.com/lafema); reports of other models are welcome. Its
+  scene format (Effects V2) is not implemented yet.
 - **1D devices** (NL71, NL72, NL73, NL75, NL77): they use the same transport
   with their own scene commands, which are not covered.
   [docs/PROTOCOL.md](docs/PROTOCOL.md) §14 lists what is known.

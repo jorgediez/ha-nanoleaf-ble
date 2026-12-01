@@ -99,6 +99,11 @@ def device_information_record(
     )
 
 
+def device_information_tlvs(*fields: tuple[int, bytes]) -> bytes:
+    """Return a "di" record in TLV form, as the Matter models send it."""
+    return b"".join(struct.pack(">BH", kind, len(data)) + data for kind, data in fields)
+
+
 @dataclass
 class StripState:
     """What a strip remembers, and answers commands from."""
@@ -115,6 +120,8 @@ class StripState:
     device_information: bytes = field(default_factory=device_information_record)
     identified: int = 0
     previews: list[bytes] = field(default_factory=list)
+    #: The one method writes are accepted with. Firmware 5 refuses PUT (NL67).
+    write_method: int = commands.Method.PUT
     #: Endpoint -> status to answer with instead of success.
     statuses: dict[str, int] = field(default_factory=dict)
 
@@ -141,7 +148,9 @@ class StripState:
         if endpoint not in fields:
             return bytes([commands.Status.INVALID_ENDPOINT])
         name, size = fields[endpoint]
-        if method == commands.Method.PUT and value is not None:
+        if value is not None:
+            if method != self.write_method:
+                return bytes([commands.Status.INVALID_METHOD])
             number = int.from_bytes(value, "big")
             setattr(self, name, bool(number) if name == "on" else number)
             if name in ("hue", "saturation", "colour_temperature"):
@@ -274,6 +283,8 @@ class FakeLegacyStrip(FakeClient):
         """
         super().__init__()
         self.state = state or StripState()
+        if v2:
+            self.state.write_method = commands.Method.POST
         self.v2 = v2
         self.setup_code = setup_code
         self.tokens = {TOKEN} if tokens is None else tokens
@@ -384,6 +395,7 @@ class FakeV3Strip(FakeClient):
         """Create a strip that knows a setup code and some (token, client id)s."""
         super().__init__()
         self.state = state or StripState()
+        self.state.write_method = commands.Method.POST
         self.username = username.encode()
         self.setup_code = setup_code
         self.tokens = {TOKEN: 0x0042} if tokens is None else tokens
