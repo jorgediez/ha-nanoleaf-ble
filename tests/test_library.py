@@ -39,7 +39,7 @@ async def test_persists(hass: HomeAssistant, hass_storage: dict[str, Any]) -> No
     assert reloaded.find("woods").creator == "Ana"
     assert reloaded.get(item.id).scene == default_scenes("NL62")[246]
     assert reloaded.strip_scenes("AA")[3].name == "Woods"
-    assert reloaded.find_by_fingerprint(item.scene.fingerprint).id == item.id
+    assert reloaded.find_by_fingerprint(item.scene.fingerprint, "NL62").id == item.id
 
     reloaded.async_delete(item.id)
     assert reloaded.strip_scenes("AA")[3].library_id is None

@@ -332,6 +332,9 @@ that colour N times in the cycle. Speed and delay are in tenths of a second
 | flow | speed, delay, direction (left), loop |
 | stripes | speed, direction, segment (50) |
 
+Flow and stripes play only on the Secretlab strip (NL62). Other lights play them
+as random, with the same colours, speed and delay, as the Nanoleaf app does.
+
 ### Example automations
 
 ```yaml

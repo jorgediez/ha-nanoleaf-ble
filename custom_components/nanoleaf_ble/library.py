@@ -173,10 +173,17 @@ class SceneStore:
             None,
         )
 
-    def find_by_fingerprint(self, fingerprint: str) -> LibraryScene | None:
-        """Return a library scene with this content, if there is one."""
+    def find_by_fingerprint(self, fingerprint: str, model: str) -> LibraryScene | None:
+        """Return a library scene with this content on ``model``, if there is one.
+
+        The content is what the scene becomes when written to that model.
+        """
         return next(
-            (s for s in self._library.values() if s.scene.fingerprint == fingerprint),
+            (
+                s
+                for s in self._library.values()
+                if s.scene.for_model(model).fingerprint == fingerprint
+            ),
             None,
         )
 

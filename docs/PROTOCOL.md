@@ -327,6 +327,8 @@ The simple-scene TLVs use a **1-byte type and 1-byte length**:
 | 5 | Flow | transitionTime, delayTime, direction (0 L, 1 R, 2 Up, 3 Down), loop |
 | 6 | Stripes | transitionTime, direction, segment (default 50) |
 
+The app writes Flow and Stripes only to the Secretlab strip (NL62). For every other model, it changes them to Random just before writing, keeping transitionTime, delayTime and the palette (`SimpleScene.toByteArray`, `accessoryTypeSupportsEffectType`). Stream control becomes Random everywhere. An NL67 (firmware 3.5.37) accepts a flow scene but shows nothing (#46).
+
 * `02` **Palette** = `count(1)`, then for each colour 3 bytes BE holding `rep<<23 | hue(9 bits)<<14 | sat(7)<<7 | bri(7)`. If the `rep` bit is set, a count byte follows giving the **total** number of copies of that colour (verified, §11). The app sends at most 7 entries.
 
 On firmware ≥ 5.0.0 ("NL-Core"), the app instead uses Effects V2: `effect/display` with an EffectsV2 TLV of `03` effectId (4 B), `05` name, `04` motionId (4 B), `07` motion data and `06` palette. To play a stored effect it uses `lb/0/effect/select_id`. I haven't documented every motion-option encoding; see `NanoleafEffect.toTLV`.

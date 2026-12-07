@@ -88,6 +88,25 @@ def test_dict_round_trip_and_fingerprint():
     assert scene.fingerprint != default_scenes("NL62")[244].fingerprint
 
 
+def test_flow_and_stripes_become_random_on_other_models():
+    """As the app writes them: only the NL62 plays flow and stripes."""
+    colours = [PaletteColour(0, 100, 100), PaletteColour(240, 100, 100)]
+    flow = Scene.build(EffectType.FLOW, colours, speed=10, delay=5, direction=2)
+    random = Scene(EffectType.RANDOM, (10, 5), tuple(colours))
+    assert flow.for_model("NL62") is flow
+    assert flow.for_model("NL67") == random
+    assert flow.for_model("NL55") == random
+
+    stripes = Scene.build(EffectType.STRIPES, colours, speed=30, segment=5)
+    assert stripes.for_model("NL62") is stripes
+    assert stripes.for_model("NL45") == Scene(
+        EffectType.RANDOM, (30, 0), tuple(colours)
+    )
+
+    fade = Scene.build(EffectType.FADE, colours)
+    assert fade.for_model("NL67") is fade
+
+
 # --------------------------------------------------------------------------- community
 
 

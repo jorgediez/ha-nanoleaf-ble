@@ -11,7 +11,10 @@ from custom_components.nanoleaf_ble.coordinator import NanoleafData
 from custom_components.nanoleaf_ble.lib import (
     NO_SCENE_ID,
     PREVIEW_SCENE_ID,
+    EffectType,
     LightState,
+    PaletteColour,
+    Scene,
     default_scenes,
 )
 from custom_components.nanoleaf_ble.library import SceneStore, StripSceneRecord
@@ -153,6 +156,37 @@ async def test_managed_scene(store: SceneStore) -> None:
     # Gone from the strip: no button acts on it.
     strip.data = _data(252)
     assert scenes.managed is None
+
+
+class SceneReader:
+    """A device that only answers scene reads."""
+
+    def __init__(self, scenes: dict[int, Scene]) -> None:
+        """Hold the strip's scenes by ID."""
+        self.scenes = scenes
+
+    async def get_scene(self, scene_id: int) -> Scene:
+        """Return a stored scene."""
+        return self.scenes[scene_id]
+
+
+async def test_flow_on_a_model_that_plays_it_as_random(store: SceneStore) -> None:
+    """The record and the library match use what the light holds: a random."""
+    colours = [PaletteColour(0, 100, 100), PaletteColour(240, 100, 100)]
+    flow = store.async_add("Wave", Scene.build(EffectType.FLOW, colours, delay=5))
+    held = flow.scene.for_model("NL67")
+    assert held.effect is EffectType.RANDOM
+
+    strip = Strip(_data(1), model="NL67")
+    scenes = StripScenes(store, strip)
+    scenes.stored(1, flow)
+    assert store.strip_scenes(ADDRESS)[1].fingerprint == held.fingerprint
+
+    # Found again by content, e.g. after the record was forgotten.
+    store.async_forget_strip_scene(ADDRESS, 1)
+    scenes = StripScenes(store, strip)
+    await scenes.async_check(SceneReader({1: held}), (1,))
+    assert scenes.name(1) == "Wave"
 
 
 async def test_stored_and_removed(store: SceneStore) -> None:

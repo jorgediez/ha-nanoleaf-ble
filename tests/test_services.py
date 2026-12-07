@@ -14,6 +14,8 @@ from custom_components.nanoleaf_ble.lib import (
     EffectType,
     NanoleafCloudError,
     PaletteColour,
+    Scene,
+    decode_scene,
     default_scenes,
 )
 from homeassistant.core import HomeAssistant
@@ -27,7 +29,8 @@ from homeassistant.helpers import (
     label_registry as lr,
 )
 
-from .conftest import Bluetooth
+from .common import FakeLegacyStrip, advertisement_bytes, make_service_info
+from .conftest import Bluetooth, entry_data
 from .harness import MockConfigEntry
 
 ANIMATION = {
@@ -168,6 +171,43 @@ async def test_preview_scene(
             hass, "preview_scene", entity_id=[], effect="random", colours=[[0, 255, 0]]
         )
     assert err.value.translation_key == "target_required"
+
+
+async def test_flow_plays_as_random_on_an_nl67(
+    hass: HomeAssistant, bluetooth: Bluetooth, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A flow from the library reaches an NL67 as random, still under its name."""
+    bluetooth.queued = [FakeLegacyStrip(bluetooth.state, v2=True)]
+    bluetooth.service_info = make_service_info(advertisement_bytes("NL67", (3, 5, 37)))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NL67",
+        unique_id=bluetooth.service_info.address,
+        data=entry_data(model="NL67", firmware="3.5.37"),
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    colours = [PaletteColour(0, 100, 100), PaletteColour(240, 100, 100)]
+    flow = Scene.build(EffectType.FLOW, colours, speed=10, delay=5)
+    random = Scene(EffectType.RANDOM, (10, 5), tuple(colours))
+    hass.data[DATA_STORE].async_add("Wave", flow)
+    light = _light(hass, entry)
+
+    await _call(hass, "add_scene_to_strip", entity_id=light, scene="wave")
+    assert decode_scene(bluetooth.state.scenes[1])[1] == random
+    assert entry.runtime_data.scenes.name(1) == "Wave"
+    assert "NL67 plays flow scenes as random" in caplog.text
+
+    await _call(
+        hass,
+        "preview_scene",
+        entity_id=light,
+        effect="stripes",
+        colours=[[0, 255, 0]],
+    )
+    assert decode_scene(bluetooth.state.previews[-1])[1].effect is EffectType.RANDOM
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_add_remove_rename_delete(

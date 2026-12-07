@@ -222,7 +222,7 @@
       "fields": {
         "entity_id": { "name": "Strips", "description": "Strips to add the scene to or play it on (needed for Add to strip and Play)." },
         "name": { "name": "Name", "description": "The scene's name, unique in the library." },
-        "effect": { "name": "Motion", "description": "How the colours move." },
+        "effect": { "name": "Motion", "description": "How the colours move. Flow and stripes play only on the Secretlab strip; other lights play them as random." },
         "colours": { "name": "Colours", "description": "1 to 7 colours, each [red, green, blue] (0-255), or a mapping with hue (0-360), saturation and brightness (0-100), and optionally repeat (copies of the colour)." },
         "speed": { "name": "Speed", "description": "Transition time in tenths of a second (1-255). Default 24." },
         "delay": { "name": "Delay", "description": "Hold time in tenths of a second (0-255), for fade, random, highlight and flow. Default 0." },
@@ -238,7 +238,7 @@
       "name": "Preview scene",
       "description": "Plays a scene without saving it anywhere.",
       "fields": {
-        "effect": { "name": "Motion", "description": "How the colours move." },
+        "effect": { "name": "Motion", "description": "How the colours move. Flow and stripes play only on the Secretlab strip; other lights play them as random." },
         "colours": { "name": "Colours", "description": "1 to 7 colours, each [red, green, blue] (0-255), or a mapping with hue, saturation, brightness and optionally repeat." },
         "speed": { "name": "Speed", "description": "Transition time in tenths of a second (1-255)." },
         "delay": { "name": "Delay", "description": "Hold time in tenths of a second (0-255)." },

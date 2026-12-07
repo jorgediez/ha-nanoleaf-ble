@@ -108,7 +108,8 @@ class StripScenes:
             record = records.get(scene_id)
             if record is not None and record.fingerprint == fingerprint:
                 continue
-            if (match := self._store.find_by_fingerprint(fingerprint)) is not None:
+            match = self._store.find_by_fingerprint(fingerprint, self._strip.model)
+            if match is not None:
                 self._store.async_set_strip_scene(
                     address,
                     scene_id,
@@ -120,10 +121,13 @@ class StripScenes:
 
     def stored(self, scene_id: int, item: LibraryScene) -> None:
         """Record a library scene the integration stored on the strip."""
+        # The fingerprint of what the strip holds, which differs for a flow or
+        # stripes stored on a model that plays them as random.
+        fingerprint = item.scene.for_model(self._strip.model).fingerprint
         self._store.async_set_strip_scene(
             self._strip.address,
             scene_id,
-            StripSceneRecord(item.name, item.scene.fingerprint, item.id),
+            StripSceneRecord(item.name, fingerprint, item.id),
         )
         self._checked.add(scene_id)
 

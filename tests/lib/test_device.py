@@ -7,6 +7,7 @@ import pytest
 
 from custom_components.nanoleaf_ble.lib import (
     Credentials,
+    EffectType,
     NanoleafAuthError,
     NanoleafConnectionError,
     NanoleafDevice,
@@ -14,6 +15,9 @@ from custom_components.nanoleaf_ble.lib import (
     NanoleafStripFullError,
     NanoleafTooManyPairingsError,
     NanoleafUnsupportedError,
+    PaletteColour,
+    Scene,
+    decode_scene,
     default_scenes,
     ltpdu_v3,
     parse_advertisement,
@@ -244,6 +248,25 @@ async def test_scenes():
 
     strip.state.on = False
     assert await device.current_scene() == 0
+
+
+async def test_flow_written_as_random_on_other_models():
+    """The NL67 accepts a flow but shows nothing (#46): write it as the app does."""
+    colours = [PaletteColour(0, 100, 100), PaletteColour(240, 100, 100)]
+    flow = Scene.build(EffectType.FLOW, colours, speed=10, delay=5)
+    random = Scene(EffectType.RANDOM, (10, 5), tuple(colours))
+    nl67 = parse_advertisement(advertisement_bytes("NL67", (3, 5, 37)))
+    device, strip = await _logged_in(FakeLegacyStrip(v2=True), nl67)
+    await device.preview_scene(flow)
+    assert decode_scene(strip.state.previews[-1])[1] == random
+    await device.add_scene(3, flow)
+    assert await device.get_scene(3) == random
+
+    device, strip = await _logged_in()  # NL62
+    await device.preview_scene(flow)
+    assert decode_scene(strip.state.previews[-1])[1] == flow
+    await device.add_scene(3, flow)
+    assert await device.get_scene(3) == flow
 
 
 async def test_strip_full():

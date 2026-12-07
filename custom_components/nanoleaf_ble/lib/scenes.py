@@ -63,6 +63,14 @@ DEFAULTS: dict[str, int] = {
     "main_colour_probability": 80,
 }
 
+#: Motions only some models play. The app writes them to every other model as
+#: Random, keeping speed, delay and colours (SimpleScene.toByteArray and
+#: accessoryTypeSupportsEffectType). An NL67 accepts a flow but shows nothing.
+MOTION_MODELS: dict[EffectType, frozenset[str]] = {
+    EffectType.FLOW: frozenset({"NL62"}),
+    EffectType.STRIPES: frozenset({"NL62"}),
+}
+
 #: Valid range of each parameter. Every one is a single byte on the wire.
 RANGES: dict[str, tuple[int, int]] = {
     "speed": (1, 255),
@@ -149,6 +157,22 @@ class Scene:
     def settings(self) -> dict[str, int]:
         """Return the motion parameters by name."""
         return dict(zip(PARAMETERS.get(self.effect, ()), self.params, strict=False))
+
+    def for_model(self, model: str) -> Scene:
+        """Return the scene as the app writes it to ``model``.
+
+        Flow and stripes become random on models that don't play them; any
+        other scene comes back unchanged.
+        """
+        models = MOTION_MODELS.get(self.effect)
+        if models is None or model in models:
+            return self
+        settings = self.settings
+        return Scene(
+            EffectType.RANDOM,
+            (settings["speed"], settings.get("delay", DEFAULTS["delay"])),
+            self.palette,
+        )
 
     def encode(self, scene_id: int) -> bytes:
         """Encode the scene's TLVs, stored under (or previewed as) ``scene_id``."""
