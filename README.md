@@ -1,10 +1,14 @@
 # Nanoleaf Essentials (Bluetooth) — Home Assistant integration
 
+<!-- ha-marketplace:exclude-start -->
+
 [![marketplace][marketplace-badge]][marketplace-url]
 [![release][release-badge]][release-url]
 [![validate][validate-badge]][validate-url]
 [![tests][tests-badge]][tests-url]
 [![license][license-badge]](LICENSE)
+
+<!-- ha-marketplace:exclude-end -->
 
 > **Scenes, effects and local control for Nanoleaf Essentials over Bluetooth.**
 > Works through your ESPHome Bluetooth proxies. Local control, no cloud needed,
@@ -117,6 +121,8 @@ fastest updates)**; the default, *Auto*, did not discover the strip in testing.
 This is separate from `bluetooth_proxy: active: true` in the proxy's YAML, which
 lets it make connections; both are needed.
 
+<!-- ha-marketplace:exclude-start -->
+
 ### Marketplace (recommended)
 
 [![Open your Home Assistant instance and open a repository inside the Marketplace.][my-marketplace-badge]][my-marketplace-url]
@@ -134,6 +140,8 @@ Assistant. The button above opens it there too.
 
 Copy `custom_components/nanoleaf_ble/` into your Home Assistant
 `config/custom_components/` directory and restart.
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
