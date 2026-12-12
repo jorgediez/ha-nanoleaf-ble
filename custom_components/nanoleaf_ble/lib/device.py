@@ -429,14 +429,17 @@ class NanoleafDevice:
 
     async def preview_scene(self, scene: Scene) -> None:
         """Play a scene without storing it. This also switches the light on."""
+        scene = scene.for_model(self.advertisement.model)
         await self._ci(_CI_SCENE, _SCENE_PREVIEW, scene.encode(PREVIEW_ID))
 
     async def add_scene(self, scene_id: int, scene: Scene) -> None:
         """Store a scene under an ID.
 
         The transport reports success even when the device refuses, so the
-        reply byte is what tells (00 stored, 01 refused: no room).
+        reply byte is what tells (00 stored, 01 refused: no room). Flow and
+        stripes are stored as random on models that don't play them.
         """
+        scene = scene.for_model(self.advertisement.model)
         reply = await self._ci(_CI_SCENE, _SCENE_ADD, scene.encode(scene_id))
         if reply[:1] not in (b"", b"\x00"):
             raise NanoleafStripFullError(

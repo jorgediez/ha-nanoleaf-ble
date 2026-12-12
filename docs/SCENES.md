@@ -109,6 +109,10 @@ refused (see [When an action is refused](#when-an-action-is-refused)).
 
 All of this was checked by watching the strip.
 
+`flow` and `stripes` play only on the Secretlab strip (NL62). Other lights,
+including the Essentials bulbs and strips, play them as `random` with the same
+colours, `speed` and `delay`, as the Nanoleaf app does.
+
 ### fade
 
 The whole strip shows one colour at a time and fades into the next, in palette

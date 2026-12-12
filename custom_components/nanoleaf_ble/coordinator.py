@@ -941,9 +941,20 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
     async def async_preview(self, scene: Scene, name: str | None) -> None:
         """Play a scene without storing it."""
         self._require_scenes()
+        self._log_as_random(scene, name)
         await self.async_run(lambda device: device.preview_scene(scene))
         self.scenes.preview_name = name
         self._async_after_play(PREVIEW_SCENE_ID)
+
+    def _log_as_random(self, scene: Scene, name: str | None) -> None:
+        if scene.for_model(self.model) is not scene:
+            _LOGGER.info(
+                "%s: %s plays %s scenes as random, as in the Nanoleaf app (%s)",
+                self.config_entry.title,
+                self.model,
+                scene.effect.name.lower(),
+                name or "unnamed scene",
+            )
 
     @callback
     def _async_after_play(self, current: int) -> None:
@@ -976,6 +987,7 @@ class NanoleafCoordinator(DataUpdateCoordinator[NanoleafData]):
                 translation_placeholders={"scene": item.name},
             )
         scene_id = self._free_scene_id()
+        self._log_as_random(item.scene, item.name)
         await self.async_run(lambda device: device.add_scene(scene_id, item.scene))
         self.scenes.stored(scene_id, item)
         self._async_set_data(scene_ids=(*self.data.scene_ids, scene_id))
