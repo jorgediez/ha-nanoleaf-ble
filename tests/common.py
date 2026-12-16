@@ -181,6 +181,8 @@ class StripState:
             elif command == 0x04:
                 reply = self.scenes.get(data[0], b"\x01\x02\x00\x00")
             elif command == 0x05:
+                # As the NL62 and an NL45 do: deleting the scene that plays
+                # leaves its ID as the current one (#54).
                 self.scenes.pop(int.from_bytes(data, "big"), None)
             elif command == 0x06:
                 self.current, self.on = data[0], True

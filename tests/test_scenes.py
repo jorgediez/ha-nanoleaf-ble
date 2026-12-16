@@ -119,9 +119,12 @@ async def test_current_effect(store: SceneStore) -> None:
     scenes.preview_name = "Forest"
     assert scenes.current_effect == "Forest"
 
-    # A scene that plays but was not in the list read with it.
+    # A scene deleted while it played: the light still reports its ID, but
+    # it is not in the list read with it (seen on an NL45 and the NL62, #54).
     strip.data = _data(252, current=250)
-    assert scenes.current_effect == "Northern Lights"
+    assert scenes.current_effect is None
+    strip.data = _data(252, current=1)
+    assert scenes.current_effect is None
 
 
 async def test_lookups(store: SceneStore) -> None:
