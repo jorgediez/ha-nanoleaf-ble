@@ -574,8 +574,8 @@ Whether the strip restores its last **on/off state** after a power cut. The app 
 ### Device groups (as the app defines them)
 | Group | Models | BLE protocol | Doc | Client | Tested |
 |---|---|---|---|---|---|
-| HomeKit Essentials | NL45, NL55, **NL62 (Secretlab, this strip)**, HFSR70 | legacy (< 5.0.0): X25519 + CTR, CoAP-wrapped | full | full | **NL62 only** |
-| Matter Essentials | NL67, NL68, NL53, NL54, NL65, NL70, SQUB01/03 | legacy, or LTPDUv3 at fw ≥ 5.0.0; "new" salts; 512-bit SRP | full | full | no |
+| HomeKit Essentials | NL45, NL55, **NL62 (Secretlab, this strip)**, HFSR70 | legacy (< 5.0.0): X25519 + CTR, CoAP-wrapped | full | full | **NL62**; NL45 (users, #41 and #54) |
+| Matter Essentials | NL67, NL68, NL53, NL54, NL65, NL70, SQUB01/03 | legacy, or LTPDUv3 at fw ≥ 5.0.0; "new" salts; 512-bit SRP | full | full | NL67 on legacy (fw 3.5.37) and LTPDUv3 (fw 5.1.45) (user, #46) |
 | 1D devices | NL71/72/73/75/77 (+K/S variants), SQCM01, SQFX03/04, SQSL01 | legacy BLE as a "v2" device (new salts, no CoAP, MTU 240/512), or LTPDUv3 | framing and crypto; **1D commands not covered** | basic control only | no |
 | Sense+ | NL43 Switch, NL44 Button, SQSL02 | as 1D | endpoints listed (`llc/*`, `sp/*`), formats not traced | no | no |
 | Light panels (Aurora, Canvas, Shapes, Elements, Lines, Blocks, Skylight, 4D…) | NL22, NL29, NL42, NL52, NL59, NL81, NL64, NL69… | **not BLE-controlled** (Wi-Fi HTTP Open API / LTPDUv3 over HTTP/UDP). BLE is only used for provisioning (BlueStart). | no | no | no |

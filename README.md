@@ -22,12 +22,11 @@ about 200 ms, and polls that connection to pick up changes made in the app.
 
 Developed and verified on a **Secretlab MAGRGB (NL62)**, firmware 1.6.49.
 
-> **Testers wanted.** If you have an **Essentials Lightstrip (NL55 or NL68)**,
-> an **Essentials A19 bulb (NL45)**, or a Matter Essentials **BR30, GU10,
-> Downlight or Ceiling lamp**, please tell us how it goes — a
-> [device report][device-report] with the diagnostics attached takes two
-> minutes, and is how support for your model gets confirmed. Questions and
-> impressions are welcome in the [community forum thread][forum].
+> **Testers wanted.** If you have an **Essentials Lightstrip (NL55 or NL68)**
+> or a Matter Essentials **BR30, GU10, Downlight or Ceiling lamp**, please tell
+> us how it goes — a [device report][device-report] with the diagnostics
+> attached takes two minutes, and is how support for your model gets confirmed.
+> Questions and impressions are welcome in the [community forum thread][forum].
 
 Home Assistant can already reach Essentials lights through **HomeKit
 Controller** or **Matter**. What this integration adds is what those paths
@@ -58,8 +57,8 @@ from Home Assistant without taking a slot — and no Thread border router.
 | NL62 | Secretlab MAGRGB | **Tested** (firmware 1.6.49) |
 | NL55 | Essentials Lightstrip | Should work — **testers wanted** |
 | NL68 | Essentials Lightstrip (Matter) | Should work — **testers wanted** |
-| NL45 | Essentials A19 bulb | Should work — **testers wanted** |
-| NL67 | Essentials A19 bulb (Matter) | **Tested** by [lafema][tester-nl67] (firmware 5.1.45, see the last row) |
+| NL45 | Essentials A19 bulb | **Tested** by [AlienX420710][tester-nl45] (firmware 1.6.49) and [hannahvdvlies][tester-nl45-2] (firmware 3.0.2) |
+| NL67 | Essentials A19 bulb (Matter) | **Tested** by [lafema][tester-nl67] (firmware 3.5.37, and 5.1.45: see the last row) |
 | NL53, NL54, NL65, NL70 | Essentials BR30, GU10, Downlight, Ceiling lamp (Matter) | **Unverified**: same protocol as the NL68, never reported on |
 | Any of the above on firmware **5.0.0 or later** | | **Experimental**: on/off, brightness, colour and identify only (see below) |
 
@@ -94,8 +93,9 @@ Elements, Lines) are Wi-Fi devices with their own core integration.
   to forget a controller, so removing the integration leaves its token valid on
   the strip until a factory reset. (On firmware 5 removal unpairs.) The token is
   only usable by whoever has it.
-* **A strip holds 12 scenes, built-in ones included.** The Secretlab strip
-  arrives with ten, which leaves two slots. Library scenes play without a slot.
+* **A light holds 12 scenes, built-in ones included.** The Secretlab strip
+  arrives with ten, which leaves two slots; the other Essentials lights arrive
+  with four, which leaves eight. Library scenes play without a slot.
 * **The factory scenes (IDs 250–254) are never deleted**, because there is no
   known way to put one back. The app-written Secretlab defaults (244–249) may
   be deleted to make room: *Restore default scenes* writes them back.
@@ -507,7 +507,10 @@ at your own risk.
 * [roysjosh/nanoleaf-ltpdu][ltpdu], which explored the same protocol family over
   Thread.
 * [lafema][tester-nl67], who reported and tested the first Matter light, an NL67
-  on firmware 5 ([#46][issue-46]).
+  on firmware 5, and scenes on a second one ([#46][issue-46]).
+* [hannahvdvlies][tester-nl45-2] ([#41][issue-41]) and
+  [AlienX420710][tester-nl45] ([#54][issue-54]), who reported the first NL45
+  bulbs.
 
 ## License
 
@@ -515,7 +518,11 @@ at your own risk.
 
 [device-report]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/new?template=device_report.yml
 [tester-nl67]: https://github.com/lafema
+[tester-nl45]: https://github.com/AlienX420710
+[tester-nl45-2]: https://github.com/hannahvdvlies
+[issue-41]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/41
 [issue-46]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/46
+[issue-54]: https://github.com/jorgediez/ha-nanoleaf-ble/issues/54
 [ltpdu]: https://github.com/roysjosh/nanoleaf-ltpdu
 [forum]: https://community.home-assistant.io/t/nanoleaf-essentials-over-bluetooth-scenes-community-scenes-and-local-control-incl-secretlab-magrgb/1029610
 [marketplace-badge]: https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?logo=homeassistant&logoColor=white

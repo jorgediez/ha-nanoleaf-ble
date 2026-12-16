@@ -31,7 +31,7 @@ how to report it privately.
 
 ## Help wanted
 
-- **NL55, NL68 and NL45 owners**: a device report, even "everything works",
+- **NL55 and NL68 owners**: a device report, even "everything works",
   confirms support.
 - **Matter Essentials owners** (NL53, NL54, NL65 and NL70: BR30, GU10, Downlight,
   Ceiling lamp): these are set up as *unverified*. A device report tells us they
