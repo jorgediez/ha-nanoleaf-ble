@@ -233,6 +233,10 @@ async def test_add_remove_rename_delete(
 
     await _call(hass, "remove_scene_from_strip", entity_id=light, scene="OURS")
     assert 1 not in bluetooth.state.scenes
+    # The strip still reports the deleted scene as playing; it has no name.
+    assert bluetooth.state.current == 1
+    await init_integration.runtime_data.async_refresh()
+    assert hass.states.get(light).attributes["effect"] is None
     with pytest.raises(ServiceValidationError) as err:
         await _call(hass, "remove_scene_from_strip", entity_id=light, scene="OURS")
     assert err.value.translation_key == "scene_not_on_strip"

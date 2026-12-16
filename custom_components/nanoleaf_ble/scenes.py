@@ -216,7 +216,9 @@ class StripScenes:
         for name, target in self.effects.items():
             if target.kind == TARGET_STRIP and target.ref == current:
                 return name
-        return self.name(current)
+        # A scene deleted while it played: the light keeps reporting its ID,
+        # but it is no longer stored and has no name.
+        return None
 
     @property
     def managed(self) -> str | None:

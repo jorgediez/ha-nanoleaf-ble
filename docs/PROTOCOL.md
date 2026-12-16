@@ -308,7 +308,7 @@ The lightstrip's multi-colour scenes are "Simple Scenes". The app sends them as 
 | `07 02` | Add (store) scene | Simple-scene TLVs |
 | `07 03` | List scene IDs | none |
 | `07 04` | Get scene | ID (a non-existent ID returns stale data; use List) |
-| `07 05` | Delete scene | ID |
+| `07 05` | Delete scene | ID (deleting the scene that plays leaves `07 07` reporting its ID; §7.3) |
 | `07 06` | Activate stored scene (also turns the light on) | 1 byte: scene ID |
 | `07 07` | Current effect | none → playing stored-scene ID; `ff` while a preview (`07 01`) plays; `00` when off **or** showing a static colour (§7.3) |
 
@@ -517,6 +517,7 @@ Conclusions:
 * Brightness (`lb/0/pb`) is a **global dimmer** applied on top of the scene's palette brightness; it doesn't stop the scene.
 * `lb/0/oo` is a plain power switch: off, then on returns to whatever was playing (scene or static colour).
 * The earlier "`oo`=0 but visibly lit" observation (§7) did not recur.
+* **Deleting the scene that plays** (`07 05`) leaves `07 07` reporting the deleted ID on later reads, although `07 03` no longer lists it. Seen on this strip and on an NL45, both firmware 1.6.49 (2026-12, [#54](https://github.com/jorgediez/ha-nanoleaf-ble/issues/54)). An ID that `07 03` doesn't list therefore names nothing; the integration reports no effect.
 
 ## 11. Scene parameter semantics (verified on video, 2026-10-15)
 
